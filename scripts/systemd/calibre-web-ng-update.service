@@ -1,0 +1,10 @@
+[Unit]
+Description=Stage and update Calibre-Web NG
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Replace these examples with your own installation paths and account. The
+# database arguments are private live files; backups go outside the library.
+ExecStart=/usr/local/sbin/calibre-web-ng-update --repo https://github.com/avikalpa/calibre-web-ng.git --branch main --active /srv/calibre-web/current --releases /srv/calibre-web/releases --backups /var/backups/calibre-web-ng --user calibre --service calibre-web.service --uv /usr/local/bin/uv --health-url http://127.0.0.1:8083/ --health-text Calibre --database /srv/calibre-web/config/app.db --database /srv/calibre-library/metadata.db
