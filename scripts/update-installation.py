@@ -25,8 +25,8 @@ def run(args, **kwargs):
     return subprocess.run([str(x) for x in args], **kwargs)
 
 
-def output(args):
-    return subprocess.check_output([str(x) for x in args]).strip()
+def output(args, **kwargs):
+    return subprocess.check_output([str(x) for x in args], **kwargs).strip()
 
 
 def as_user(user, *args, **kwargs):
@@ -127,11 +127,11 @@ def update(args):
             return
         # The source checkout must descend from the old code, even on first adoption.
         as_user(args.user, 'git', '-C', stage, 'merge-base', '--is-ancestor', old_head.decode(), new_head.decode())
-        as_user(args.user, args.uv, 'venv', '--python', old / '.venv/bin/python', stage / '.venv')
+        as_user(args.user, args.uv, 'venv', '--python', old / '.venv/bin/python', stage / '.venv', cwd=stage)
         # Keep every installed distribution pinned. A conflict with new requirements
         # stops the update rather than silently upgrading unrelated packages.
         import re
-        frozen = output([args.uv, 'pip', 'freeze', '--python', old / '.venv/bin/python']).decode()
+        frozen = output(['runuser', '-u', args.user, '--', args.uv, 'pip', 'freeze', '--python', old / '.venv/bin/python'], cwd=stage).decode()
         pins = [line.strip() for line in frozen.splitlines() if line.strip() and not line.startswith('#')]
         if any(not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*==[^\s;]+', line) for line in pins):
             raise RuntimeError('installed packages include non-pinnable requirements; update manually')
@@ -140,9 +140,9 @@ def update(args):
         os.chown(constraints, identity.pw_uid, identity.pw_gid)
         packages = [line.split('==', 1)[0] for line in pins]
         as_user(args.user, args.uv, 'pip', 'install', '--python', stage / '.venv/bin/python',
-                '--constraint', constraints, '-r', stage / 'requirements.txt', *packages)
+                '--constraint', constraints, '-r', stage / 'requirements.txt', *packages, cwd=stage)
         constraints.unlink()
-        as_user(args.user, args.uv, 'pip', 'check', '--python', stage / '.venv/bin/python')
+        as_user(args.user, args.uv, 'pip', 'check', '--python', stage / '.venv/bin/python', cwd=stage)
         as_user(args.user, stage / '.venv/bin/python', '-m', 'compileall', '-q', stage / 'cps')
         as_user(args.user, stage / '.venv/bin/python', '-m', 'unittest', 'discover', '-s',
                 stage / 'tests/local', '-v', cwd=stage)
