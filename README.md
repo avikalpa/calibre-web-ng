@@ -14,7 +14,7 @@ Ink Away synchronisation is **not** included. It is an idea I am investigating; 
 
 ## Screenshot
 
-Screenshots from the live library will be added here.
+![The library home page](docs/screenshots/library.png)
 
 ## Setup
 
