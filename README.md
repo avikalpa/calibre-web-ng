@@ -1,3 +1,17 @@
+# Calibre-Web NG
+
+A personal fork of [Calibre-Web](https://github.com/janeczku/calibre-web), with a warmer library interface and a few improvements made while living with a large collection.
+
+- A revised theme, typography and library layout.
+- Open Library work-level metadata search that avoids treating an arbitrary edition as the book you own.
+- Archived books remain accessible on shelves where they were explicitly placed.
+
+This fork is based on Calibre-Web commit `336f41824cf8b94f791254f68ca33683c0993f8e`. It carries forward Calibre-Web's GPL-3.0 licence and upstream credits; the bundled Instrument Sans and Newsreader fonts are distributed under the SIL Open Font License, included alongside them. The Ink Away integration is an idea under investigation, not a feature in this release.
+
+The upstream documentation follows.
+
+---
+
 <h1><img src="https://github.com/janeczku/calibre-web/blob/master/cps/static/icon.png" alt="Logo" width="32" height="32" /> Calibre-Web</h1>
 
 Calibre-Web is a web app that offers a clean and intuitive interface for browsing, reading, and downloading eBooks using a valid [Calibre](https://calibre-ebook.com) database.

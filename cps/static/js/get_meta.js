@@ -38,7 +38,8 @@ $(function () {
     }
 
     function populateForm (book) {
-        tinymce.get("comments").setContent(book.description);
+        var workOnly = book.source && book.source.id === "openlibrary";
+        if (!workOnly) tinymce.get("comments").setContent(book.description);
         var uniqueTags = getUniqueValues('tags', book)
         var uniqueLanguages = getUniqueValues('languages', book)
         var ampSeparatedAuthors = (book.authors || []).join(" & ");
@@ -46,14 +47,16 @@ $(function () {
         $("#title").val(book.title);
         $("#tags").val(uniqueTags.join(", "));
         $("#languages").val(uniqueLanguages.join(", "));
-        $("#rating").data("rating").setValue(Math.round(book.rating));
-        if(book.cover && $("#cover_url").length){
+        if (!workOnly) $("#rating").data("rating").setValue(Math.round(book.rating));
+        if(!workOnly && book.cover && $("#cover_url").length){
             $(".cover img").attr("src", book.cover);
             $("#cover_url").val(book.cover);
         }
-        $("#pubdate").val(book.publishedDate);
-        $("#publisher").val(book.publisher);
-        if (typeof book.series !== "undefined") {
+        if (!workOnly) {
+            $("#pubdate").val(book.publishedDate);
+            $("#publisher").val(book.publisher);
+        }
+        if (!workOnly && typeof book.series !== "undefined") {
             $("#series").val(book.series);
             $("#series_index").val(book.series_index);
         }

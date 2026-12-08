@@ -204,7 +204,7 @@
                      data-remove-href="{{ url_for('shelf.remove_from_shelf', book_id=entry.id, shelf_id=shelf.id) }}"
                      data-shelf-action="add"
                   >
-                    {{shelf.name}}{% if shelf.is_public == 1 %} {{_('(Public)')}}{% endif %}
+                    {{shelf.name}}
                   </a>
                 </li>
               {% endif %}
@@ -221,7 +221,7 @@
                 >
                   <span {% if not shelf.is_public or current_user.role_edit_shelfs() %}
                         class="bi bi-x"
-                        {% endif %}></span> {{shelf.name}}{% if shelf.is_public == 1 %} {{_('(Public)')}}{% endif %}
+                        {% endif %}></span> {{shelf.name}}
                 </a>
               {% endif %}
             {%endfor%}
