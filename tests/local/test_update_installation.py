@@ -41,6 +41,11 @@ class UpdateTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             updater.health('https://example.com/', '', 1)
 
+    def test_schema_changes_are_held_before_activation(self):
+        with patch.object(updater, 'git_output', return_value=b'cps/config_sql.py'):
+            with self.assertRaisesRegex(RuntimeError, 'migration code changed'):
+                updater.reject_schema_changes('reader', Path('/tmp'), 'old', 'new')
+
     def test_failed_health_restores_previous_release(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

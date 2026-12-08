@@ -5,7 +5,8 @@ active checkout is a symlink to a release directory. It checks out the fork's
 specified branch into a new release, carries the existing Python packages
 forward at their installed versions, checks dependencies and runs the local
 tests before it stops the service. If staging fails, it leaves the running
-installation alone. After stopping the service, it takes verified SQLite backups,
+installation alone. Updates touching known schema or migration code are held for
+manual review; the check is conservative, not a proof that every migration is caught. After stopping the service, it takes verified SQLite backups,
 atomically switches the symlink, starts the service and checks its HTTP response.
 If startup fails, it switches the code back and starts the previous release.
 

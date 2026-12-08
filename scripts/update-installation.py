@@ -64,6 +64,20 @@ def verify_adoption(user, stage, changes, baseline):
             raise RuntimeError('live customization differs from baseline: ' + path)
 
 
+
+def reject_schema_changes(user, stage, old_head, new_head):
+    """Hold potentially migrating updates for explicit database review."""
+    changed = git_output(user, stage, 'diff', '--name-only', old_head, new_head).decode().splitlines()
+    protected = {'cps/ub.py', 'cps/config_sql.py', 'cps/db.py'}
+    if any(path in protected or '/migrations/' in path.lower() for path in changed):
+        raise RuntimeError('database or migration code changed; review this update manually')
+    patch = git_output(user, stage, 'diff', '--unified=0', old_head, new_head, '--', 'cps').decode('utf-8', 'replace')
+    import re
+    for line in patch.splitlines():
+        if line.startswith('+') and not line.startswith('+++') and re.search(
+                r'(?i)\b(alter\s+table|drop\s+table|create\s+table|migrate_database|_migrate_table)\b', line):
+            raise RuntimeError('possible database migration in update; review it manually')
+
 def backup_database(path, destination):
     if not path.is_file() or path.is_symlink():
         raise RuntimeError('database is missing or is a symlink: ' + str(path))
@@ -127,6 +141,7 @@ def update(args):
             return
         # The source checkout must descend from the old code, even on first adoption.
         as_user(args.user, 'git', '-C', stage, 'merge-base', '--is-ancestor', old_head.decode(), new_head.decode())
+        reject_schema_changes(args.user, stage, old_head.decode(), new_head.decode())
         as_user(args.user, args.uv, 'venv', '--python', old / '.venv/bin/python', stage / '.venv', cwd=stage)
         # Keep every installed distribution pinned. A conflict with new requirements
         # stops the update rather than silently upgrading unrelated packages.
