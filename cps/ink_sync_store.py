@@ -98,6 +98,22 @@ class Store:
         with closing(self.connect()) as db:
             db.execute('DELETE FROM ink_tokens WHERE token_hash=?', (hashlib.sha256(token.encode()).hexdigest(),))
 
+    def list_tokens(self):
+        """Token metadata only: an identifier prefix, owner id, label and creation time."""
+        with closing(self.connect()) as db:
+            rows = db.execute('SELECT token_hash, user_id, label, created FROM ink_tokens ORDER BY created, rowid').fetchall()
+        return [{'id': row['token_hash'][:12], 'user_id': row['user_id'], 'label': row['label'],
+                 'created': row['created']} for row in rows]
+
+    def revoke_label(self, label, user_id=None):
+        """Revoke every token with this exact label, optionally for one user. Returns the count."""
+        with closing(self.connect()) as db:
+            if user_id is None:
+                cursor = db.execute('DELETE FROM ink_tokens WHERE label=?', (label[:100],))
+            else:
+                cursor = db.execute('DELETE FROM ink_tokens WHERE label=? AND user_id=?', (label[:100], int(user_id)))
+            return cursor.rowcount
+
     @staticmethod
     def _metadata(row):
         return {'rel': row['path'], 'rev': row['revision'], 'size': row['size'],

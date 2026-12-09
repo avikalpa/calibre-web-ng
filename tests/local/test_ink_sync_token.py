@@ -30,6 +30,32 @@ class TokenTests(unittest.TestCase):
             self.assertFalse(guest.exists())
             self.assertEqual(subprocess.run(base + ['revoke', '--token-file', str(out)], capture_output=True).returncode, 0)
 
+    def test_list_and_revoke_by_label_without_the_token(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); app = root / 'app.db'; sync = root / 'sync.db'
+            db = sqlite3.connect(app)
+            db.execute('create table user (id integer, name text, role integer)')
+            db.execute('insert into user values (1, "reader", 0)')
+            db.commit(); db.close()
+            base = [sys.executable, str(script), '--sync-db', str(sync)]
+            tokens = {}
+            for label in ('laptop', 'phone'):
+                out = root / label
+                self.assertEqual(subprocess.run(base + ['--app-db', str(app), 'create', '--user', 'reader', '--label', label, '--output', str(out)],
+                                                capture_output=True).returncode, 0)
+                tokens[label] = out.read_text().strip()
+            listing = subprocess.run(base + ['list'], capture_output=True, text=True)
+            self.assertEqual(listing.returncode, 0)
+            self.assertIn('laptop', listing.stdout); self.assertIn('phone', listing.stdout)
+            for token in tokens.values():
+                self.assertNotIn(token, listing.stdout)
+                self.assertNotIn(token[:12], listing.stdout)
+            self.assertEqual(subprocess.run(base + ['revoke', '--label', 'phone'], capture_output=True).returncode, 0)
+            after = subprocess.run(base + ['list'], capture_output=True, text=True).stdout
+            self.assertIn('laptop', after); self.assertNotIn('phone', after)
+            self.assertNotEqual(subprocess.run(base + ['revoke', '--label', 'phone'], capture_output=True).returncode, 0)
+            self.assertNotEqual(subprocess.run(base + ['--app-db', str(app), 'revoke'], capture_output=True).returncode, 0)
+
 
 if __name__ == '__main__':
     unittest.main()

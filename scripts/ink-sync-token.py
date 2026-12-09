@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Create or revoke a device-scoped Ink Away sync token without printing it."""
+"""Create, list or revoke device-scoped Ink Away sync tokens without printing them."""
 import argparse
 import importlib.util
 import os
 from pathlib import Path
 import sqlite3
+import time
 import urllib.parse
 
 root = Path(__file__).resolve().parents[1]
@@ -15,7 +16,7 @@ spec.loader.exec_module(mod)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--app-db', required=True, type=Path)
+    parser.add_argument('--app-db', type=Path, help='Calibre-Web app.db; required to create a token')
     parser.add_argument('--sync-db', required=True, type=Path)
     sub = parser.add_subparsers(dest='action', required=True)
     create = sub.add_parser('create')
@@ -23,13 +24,28 @@ def main():
     create.add_argument('--label', required=True)
     create.add_argument('--output', required=True, type=Path)
     revoke = sub.add_parser('revoke')
-    revoke.add_argument('--token-file', required=True, type=Path)
+    target = revoke.add_mutually_exclusive_group(required=True)
+    target.add_argument('--token-file', type=Path)
+    target.add_argument('--label', help='revoke every token with this exact label')
+    sub.add_parser('list', help='show token ids, owners, labels and dates; never the tokens')
     args = parser.parse_args()
     store = mod.Store(args.sync_db)
-    if args.action == 'revoke':
-        store.revoke_token(args.token_file.read_text().strip())
-        print('Token revoked')
+    if args.action == 'list':
+        for row in store.list_tokens():
+            print(row['id'], 'user=' + str(row['user_id']), time.strftime('%Y-%m-%d', time.gmtime(row['created'])), row['label'])
         return
+    if args.action == 'revoke':
+        if args.label is not None:
+            count = store.revoke_label(args.label)
+            if not count:
+                raise SystemExit('No token has that label')
+            print('Revoked', count, 'token' + ('' if count == 1 else 's'))
+        else:
+            store.revoke_token(args.token_file.read_text().strip())
+            print('Token revoked')
+        return
+    if args.app_db is None:
+        raise SystemExit('--app-db is required to create a token')
     uri = 'file:' + urllib.parse.quote(str(args.app_db.resolve(strict=True)), safe='/') + '?mode=ro'
     db = sqlite3.connect(uri, uri=True)
     try:

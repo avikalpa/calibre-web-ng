@@ -25,9 +25,19 @@ python scripts/ink-sync-token.py \
 ```
 
 The command does not print the token. Transfer it to the reader securely and
-enter it on the Ink Away connection screen. To revoke it, use the same `--app-db`
-and `--sync-db` arguments followed by `revoke --token-file /private/path/reader.token`.
-Create a different token for each reader. Remove temporary token copies when you
+enter it on the Ink Away connection screen, then delete the token file. Create a
+different token for each reader, with a distinct label.
+
+Tokens can be inspected and revoked without holding them, which is what you need
+when a reader is lost. `list` shows an identifier, the owner's id, the creation
+date and the label, never a token:
+
+```sh
+python scripts/ink-sync-token.py --sync-db /path/to/config/ink-sync/ink-sync.sqlite3 list
+python scripts/ink-sync-token.py --sync-db /path/to/config/ink-sync/ink-sync.sqlite3 revoke --label READER_NAME
+```
+
+`revoke --token-file /private/path/reader.token` still works when you kept the file. Remove temporary token copies when you
 no longer need them, and do not put tokens in a repository, email or logs.
 
 ## Reader
