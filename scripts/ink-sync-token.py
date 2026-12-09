@@ -23,6 +23,8 @@ def main():
     create.add_argument('--user', required=True)
     create.add_argument('--label', required=True)
     create.add_argument('--output', required=True, type=Path)
+    create.add_argument('--address', help='your library\'s https address; the output file then holds the address and the '
+                        'token, ready to copy to a reader as calibre-connect.txt')
     revoke = sub.add_parser('revoke')
     target = revoke.add_mutually_exclusive_group(required=True)
     target.add_argument('--token-file', type=Path)
@@ -62,6 +64,8 @@ def main():
         user = db.execute('SELECT id, name, role FROM user WHERE lower(name)=lower(?)', (args.user,)).fetchone()
     finally:
         db.close()
+    if args.address is not None and not (args.address.startswith('https://') and len(args.address.split()) == 1):
+        raise SystemExit('--address must be an https:// address without spaces')
     if not user or user[1].lower() == 'guest' or (user[2] & (1 << 5)):
         raise SystemExit('A non-anonymous Calibre-Web user is required')
     fd = os.open(args.output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -69,7 +73,7 @@ def main():
     try:
         token = store.add_token(user[0], args.label)
         with os.fdopen(fd, 'w') as out:
-            out.write(token + '\n')
+            out.write((args.address + '\n' if args.address else '') + token + '\n')
     except BaseException:
         if token:
             store.revoke_token(token)

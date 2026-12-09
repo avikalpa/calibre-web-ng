@@ -25,7 +25,15 @@ python scripts/ink-sync-token.py \
 ```
 
 The command does not print the token. Transfer it to the reader securely and
-enter it on the Ink Away connection screen, then delete the token file. Create a
+enter it on the Ink Away connection screen, then delete the token file.
+
+Typing a 43-character token on an e-ink screen is slow, so there is a shortcut. Add
+`--address https://your.library.example` and name the output `calibre-connect.txt`: the file then holds
+the address and the token. Copy it (USB, or any private route) into the reader's KOReader folder,
+inside `inkaway-sync/` (on a Kobo `.adds/koreader/inkaway-sync/`, on Android `koreader/inkaway-sync/`),
+then open Ink Away, Cloud sync, **Connect Calibre-Web NG**. It reads the file, connects, and deletes
+it; if anything is wrong it keeps the file and shows an error. Without the file, the screen asks for
+the address and token as before. Create a
 different token for each reader, with a distinct label.
 
 Tokens can be inspected and revoked without holding them, which is what you need
@@ -59,6 +67,11 @@ keeps it off by default so that opening a book never waits for the network, and 
 syncing after closing a book that changed costs nothing while Wi-Fi is off.
 Notebooks and book notes have their own switches. Put the same book file on
 both readers and use **Sync now** before and after changing devices.
+
+To move a reader from an earlier version of this patch, restore the four original files from the
+backup directory the installer made (and delete `ink/sync/providers/calibre.lua`), then run the installer
+again; it refuses to patch anything that is not the original 4.7.0 release. Tests for the provider and
+for the connect file run in KOReader's own LuaJIT: `test-calibre.lua` and `test-connect-file.lua`.
 
 This patch is tied to Ink Away 4.7.0. An Ink Away update may replace it; check
 compatibility before updating and do not apply it blindly to another release.

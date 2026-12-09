@@ -56,6 +56,28 @@ class TokenTests(unittest.TestCase):
             self.assertNotEqual(subprocess.run(base + ['revoke', '--label', 'phone'], capture_output=True).returncode, 0)
             self.assertNotEqual(subprocess.run(base + ['--app-db', str(app), 'revoke'], capture_output=True).returncode, 0)
 
+    def test_connect_file_holds_address_then_token_and_rejects_bad_addresses(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); app = root / 'app.db'; sync = root / 'sync.db'; out = root / 'calibre-connect.txt'
+            db = sqlite3.connect(app)
+            db.execute('create table user (id integer, name text, role integer)')
+            db.execute('insert into user values (1, "reader", 0)')
+            db.commit(); db.close()
+            base = [sys.executable, str(script), '--app-db', str(app), '--sync-db', str(sync)]
+            for bad in ('http://library.example', 'https://a b', 'library.example'):
+                result = subprocess.run(base + ['create', '--user', 'reader', '--label', 'x', '--output', str(out), '--address', bad],
+                                        capture_output=True)
+                self.assertNotEqual(result.returncode, 0, bad)
+                self.assertFalse(out.exists(), bad)
+            good = subprocess.run(base + ['create', '--user', 'reader', '--label', 'kobo', '--output', str(out),
+                                          '--address', 'https://library.example'], capture_output=True)
+            self.assertEqual(good.returncode, 0, good.stderr.decode())
+            lines = out.read_text().split('\n')
+            self.assertEqual(lines[0], 'https://library.example')
+            self.assertGreaterEqual(len(lines[1]), 32)
+            self.assertNotIn(lines[1].encode(), good.stdout)
+            self.assertEqual(out.stat().st_mode & 0o777, 0o600)
+
     def test_usage_and_prune_report_without_touching_current_files(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d); sync = root / 'sync.db'

@@ -4,9 +4,7 @@
 +    { id = "calibre", name = "Calibre-Web NG", module = "ink/sync/providers/calibre" },
 --- a/ink/sync/manager.lua
 +++ b/ink/sync/manager.lua
-@@ -155,0 +156,13 @@
-+end
-+
+@@ -157,0 +158,31 @@
 +-- Connect to a self-hosted Calibre-Web NG with a device-specific token.
 +function Manager.connectCalibre(server, token)
 +    local mod = Providers.get("calibre")
@@ -18,15 +16,43 @@
 +    if not who then return nil, err end
 +    acct.account_id = who.id
 +    return signedIn(mod, acct, nil, nil)
++end
++
++-- For a reader where typing a long token is hard: the address and the token come from a
++-- small file, copied into this folder (over USB, say), that holds them separated by a
++-- space or a new line. It is removed once the connection works, so the token is not left
++-- lying around. Returns nil, nil when there is no file, so the typed sign-in can follow.
++Manager.CALIBRE_FILE = "calibre-connect.txt"
++function Manager.connectCalibreFromFile()
++    local path = Storage.join(Manager.dir(), Manager.CALIBRE_FILE)
++    local f = io.open(path, "rb")
++    if not f then return nil, nil end
++    local text = f:read("*a") or ""
++    f:close()
++    local server, token, extra = text:match("^%s*(%S+)%s+(%S+)%s*(.-)%s*$")
++    if not server or extra ~= "" then return nil, Errors.make("IA-S503", "the file needs an address and a token only") end
++    local who, err = Manager.connectCalibre(server, token)
++    if who then os.remove(path) end
++    return who, err
++end
++
 --- a/ink/view/sync.lua
 +++ b/ink/view/sync.lua
 @@ -305,0 +306 @@
 +    if id == "calibre" then return self:syncCalibreSignIn() end
-@@ -315,0 +317,18 @@
+@@ -315,0 +317,26 @@
 +end
 +
 +-- Self-hosted sign-in: the server address and a device-scoped token.
 +function InkAwayView:syncCalibreSignIn()
++    -- a file with the address and token, if one was copied in, saves typing them
++    local filed, ferr = Manager.connectCalibreFromFile()
++    if filed then
++        if self[SHEET] then self:rebuildSheet(SHEET) end
++        return
++    elseif ferr then
++        return self:syncErrorSheet(ferr.code or "IA-S503")
++    end
 +    self:promptText{
 +        title = _("Set the address"), hint = "https://...", ok_text = _("Next"),
 +        on_ok = function(server)
