@@ -59,6 +59,11 @@ Setup is one revocable token per reader; see the [integration guide](integration
 Things worth knowing before you rely on it:
 
 - Books are matched between readers by file checksum, so every reader needs the **same book file**.
+- **PDF ink lands where you drew it; EPUB ink follows its text.** A PDF has fixed pages, so ink keeps
+  its place on the page. In a reflowable EPUB, ink is stored as a position relative to a nearby word,
+  so on a reader with a different screen, font size or margins the stroke moves with that word and can
+  look offset, and it moves again when you resize the window. The synced data is identical; only the
+  layout differs. Draw close to the text you mean to mark, and use PDF where exact placement matters.
 - A book's ink is held back while that book is **open** on a reader, so a sync you start in the
   middle of reading uploads everything except that book. Close the book (or leave it) and the ink is
   sent; open it on another reader and the newer ink is fetched.
