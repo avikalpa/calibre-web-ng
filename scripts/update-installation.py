@@ -141,7 +141,10 @@ def update(args):
             return
         # The source checkout must descend from the old code, even on first adoption.
         as_user(args.user, 'git', '-C', stage, 'merge-base', '--is-ancestor', old_head.decode(), new_head.decode())
-        reject_schema_changes(args.user, stage, old_head.decode(), new_head.decode())
+        if args.reviewed_schema_revision != new_head.decode():
+            reject_schema_changes(args.user, stage, old_head.decode(), new_head.decode())
+        else:
+            print('Database changes explicitly reviewed for this exact revision', flush=True)
         as_user(args.user, args.uv, 'venv', '--python', old / '.venv/bin/python', stage / '.venv', cwd=stage)
         # Keep every installed distribution pinned. A conflict with new requirements
         # stops the update rather than silently upgrading unrelated packages.
@@ -173,7 +176,8 @@ def update(args):
         run(['systemctl', 'stop', args.service])
         switched = False
         try:
-            for index, db in enumerate(args.database):
+            databases = args.database + [db for db in args.optional_database if Path(db).exists() or Path(db).is_symlink()]
+            for index, db in enumerate(databases):
                 backup_database(Path(db), backup / (str(index) + '-' + Path(db).name))
             if active.resolve(strict=True) != old or snapshot_changes(args.user, old) != before:
                 raise RuntimeError('live checkout changed before activation')
@@ -201,6 +205,8 @@ def main():
     for name in ('repo', 'branch', 'active', 'releases', 'backups', 'user', 'service', 'uv', 'health-url', 'health-text'):
         p.add_argument('--' + name, required=True)
     p.add_argument('--database', action='append', default=[])
+    p.add_argument('--optional-database', action='append', default=[])
+    p.add_argument('--reviewed-schema-revision', help='manually reviewed exact commit allowed to change database code')
     p.add_argument('--adopt-baseline')
     p.add_argument('--stage-only', action='store_true')
     p.add_argument('--health-timeout', type=int, default=30)

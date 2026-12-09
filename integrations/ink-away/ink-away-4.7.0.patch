@@ -1,0 +1,47 @@
+--- a/ink/sync/providers.lua
++++ b/ink/sync/providers.lua
+@@ -40,0 +41 @@
++    { id = "calibre", name = "Calibre-Web NG", module = "ink/sync/providers/calibre" },
+--- a/ink/sync/manager.lua
++++ b/ink/sync/manager.lua
+@@ -155,0 +156,13 @@
++end
++
++-- Connect to a self-hosted Calibre-Web NG with a device-specific token.
++function Manager.connectCalibre(server, token)
++    local mod = Providers.get("calibre")
++    if not mod or not mod.validServer(server) or type(token) ~= "string" or #token < 32 or #token > 256 or not token:match("^[%w_%-]+$") then
++        return nil, Errors.make("IA-S503", "invalid server or token")
++    end
++    local acct = { provider = "calibre", server = server:gsub("/+$", ""), refresh_token = token }
++    local who, err = mod.new(acct):accountInfo()
++    if not who then return nil, err end
++    acct.account_id = who.id
++    return signedIn(mod, acct, nil, nil)
+--- a/ink/view/sync.lua
++++ b/ink/view/sync.lua
+@@ -305,0 +306 @@
++    if id == "calibre" then return self:syncCalibreSignIn() end
+@@ -315,0 +317,18 @@
++end
++
++-- Self-hosted sign-in: the server address and a device-scoped token.
++function InkAwayView:syncCalibreSignIn()
++    self:promptText{
++        title = _("Set the address"), hint = "https://...", ok_text = _("Next"),
++        on_ok = function(server)
++            self:promptText{
++                title = "Calibre-Web NG token", text_type = "password",
++                ok_text = _("Connect"),
++                on_ok = function(token)
++                    local who, err = Manager.connectCalibre(server, token)
++                    if not who then return self:syncErrorSheet(err and err.code or "IA-S503") end
++                    if self[SHEET] then self:rebuildSheet(SHEET) end
++                end,
++            }
++        end,
++    }
+--- a/ink/l10n/ink-away.pot
++++ b/ink/l10n/ink-away.pot
+@@ -5909,0 +5910 @@
++#: ink/view/sync.lua

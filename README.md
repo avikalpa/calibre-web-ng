@@ -10,7 +10,7 @@ The fork starts from Calibre-Web commit `336f41824cf8b94f791254f68ca33683c0993f8
 - **Work-level metadata search against Open Library.** Search for a work by title or author without treating an arbitrary edition as the exact book you own. Work-level results leave edition-specific fields such as cover and publisher untouched.
 - **Archived books stay on their shelves.** If a book is explicitly placed on a shelf and later archived, it remains visible on that shelf rather than disappearing from a collection you curated.
 
-Ink Away synchronisation is **not** included. It is an idea I am investigating; there is nothing to configure and nothing to enable.
+An optional [Ink Away sync integration](integrations/ink-away/README.md) keeps handwritten book ink and notebooks in a private database on your own Calibre-Web NG server.
 
 ## Screenshot
 
@@ -31,6 +31,8 @@ cd calibre-web-ng
 ```
 
 See the [manual installation guide](https://github.com/janeczku/calibre-web/wiki/Manual-installation) for the remaining steps.
+
+For unattended updates of an existing Linux installation, see the [updater and systemd examples](scripts/README.md).
 
 ## Licence and credits
 

@@ -56,7 +56,7 @@ class UpdateTest(unittest.TestCase):
                 conn.execute('create table settings (id integer)')
             args = SimpleNamespace(active=str(active), releases=str(root / 'releases'),
                 backups=str(root / 'backups'), user='reader', branch='main', repo='example',
-                adopt_baseline=None, stage_only=False, uv='/bin/true', service='library.service',
+                adopt_baseline=None, stage_only=False, reviewed_schema_revision=None, optional_database=[], uv='/bin/true', service='library.service',
                 database=[str(db)], health_url='http://127.0.0.1:8083/', health_text='library', health_timeout=1)
             commands = []
             def fake_user(user, *items, **kwargs):

@@ -33,6 +33,8 @@ def main():
     from .web import web
     from .basic import basic
     from .opds import opds
+    from .ink_sync import ink_sync
+    from . import csrf
     from .admin import admi
     from .gdrive import gdrive
     from .editbooks import editbook
@@ -68,6 +70,9 @@ def main():
     app.register_blueprint(basic)
     limiter.limit("3/minute", key_func=request_username)(opds)
     app.register_blueprint(opds)
+    if csrf:
+        csrf.exempt(ink_sync)
+    app.register_blueprint(ink_sync)
     app.register_blueprint(jinjia)
     app.register_blueprint(about)
     app.register_blueprint(shelf)
