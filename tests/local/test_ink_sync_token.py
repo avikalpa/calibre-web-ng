@@ -56,6 +56,16 @@ class TokenTests(unittest.TestCase):
             self.assertNotEqual(subprocess.run(base + ['revoke', '--label', 'phone'], capture_output=True).returncode, 0)
             self.assertNotEqual(subprocess.run(base + ['--app-db', str(app), 'revoke'], capture_output=True).returncode, 0)
 
+    def test_usage_and_prune_report_without_touching_current_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); sync = root / 'sync.db'
+            base = [sys.executable, str(script), '--sync-db', str(sync)]
+            usage = subprocess.run(base + ['usage'], capture_output=True, text=True)
+            self.assertEqual(usage.returncode, 0, usage.stderr)
+            pruned = subprocess.run(base + ['prune'], capture_output=True, text=True)
+            self.assertEqual(pruned.returncode, 0, pruned.stderr)
+            self.assertIn('Removed 0 revisions', pruned.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

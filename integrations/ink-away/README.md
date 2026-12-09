@@ -53,7 +53,10 @@ python integrations/ink-away/install.py /path/to/ink-away.koplugin \
 
 Restart KOReader, open Ink Away → Cloud sync → Connect Calibre-Web NG, enter
 your HTTPS library address and that reader's token. Under **What to sync**, turn
-on **ink on book pages** on each reader; Ink Away leaves it off by default.
+on **ink on book pages** on each reader; Ink Away leaves it off by default. Under
+**Sync automatically**, leave **Get the latest when opening one** off unless you want it: Ink Away
+keeps it off by default so that opening a book never waits for the network, and the default of
+syncing after closing a book that changed costs nothing while Wi-Fi is off.
 Notebooks and book notes have their own switches. Put the same book file on
 both readers and use **Sync now** before and after changing devices.
 
@@ -69,7 +72,30 @@ KOReader's regular highlights or reading position; those need their own sync.
 Ink Away's conflict and safety-copy behavior still applies. A stroke erased on
 only one offline reader may return after a merge.
 
-The server keeps revision history and caps each file at 64 MiB and each user's
-stored history at 512 MiB or 10,000 revisions. It refuses writes at the limit
-rather than deleting old data. Check backups, quota, and conflict handling with
-noncritical sample EPUB and PDF files before relying on it.
+The server keeps the current version of every file plus a bounded history, so a bad sync can be
+rolled back without the history growing forever. Defaults, each overridable by an environment
+variable of the service:
+
+| Rule | Default | Variable |
+|---|---|---|
+| Older revisions kept per file | newest 10, and only those under 30 days old | `INK_SYNC_KEEP_REVISIONS`, `INK_SYNC_KEEP_DAYS` |
+| Newest older revisions always kept, whatever their age | 3 | `INK_SYNC_MIN_KEEP` |
+| Bytes of older revisions per file | 256 MiB, oldest dropped first | `INK_SYNC_PATH_HISTORY_MB` |
+| Record of a deleted file | removed after 90 days | `INK_SYNC_TOMBSTONE_DAYS` |
+| Everything stored for one user | 2 GiB | `INK_SYNC_QUOTA_MB` |
+| Largest single file | 64 MiB | `INK_SYNC_MAX_FILE_MB` |
+
+The current version is never removed. When a write would pass the user's limit, the server first
+prunes old history down to the newest older revision of each file and only refuses the write if the
+current files alone do not fit, so sync does not lock up because of history. Files are stored twice
+inside the database (as the current file and as a history entry), and the limit counts both.
+A reader that stays offline longer than the deletion-record period and still holds a deleted file
+will upload it again as a new file. Check usage and prune on demand:
+
+```sh
+python scripts/ink-sync-token.py --sync-db /path/to/config/ink-sync/ink-sync.sqlite3 usage
+python scripts/ink-sync-token.py --sync-db /path/to/config/ink-sync/ink-sync.sqlite3 prune
+```
+
+Check backups, quota, and conflict handling with noncritical sample EPUB and PDF files before relying
+on it. The database is backed up whole, so a large store makes each backup large.

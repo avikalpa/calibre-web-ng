@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create, list or revoke device-scoped Ink Away sync tokens without printing them."""
+"""Manage Ink Away sync: device tokens (create, list, revoke) and storage (usage, prune)."""
 import argparse
 import importlib.util
 import os
@@ -28,8 +28,18 @@ def main():
     target.add_argument('--token-file', type=Path)
     target.add_argument('--label', help='revoke every token with this exact label')
     sub.add_parser('list', help='show token ids, owners, labels and dates; never the tokens')
+    sub.add_parser('usage', help='show stored bytes and revisions per user against the limit')
+    sub.add_parser('prune', help='apply the retention policy now and report how many revisions were removed')
     args = parser.parse_args()
     store = mod.Store(args.sync_db)
+    if args.action == 'usage':
+        for row in store.usage():
+            print('user=%s files=%d revisions=%d stored=%.1f MiB of %.0f MiB' % (
+                row['user_id'], row['files'], row['revisions'], row['stored_bytes'] / 2**20, row['limit_bytes'] / 2**20))
+        return
+    if args.action == 'prune':
+        print('Removed', store.prune(), 'revisions')
+        return
     if args.action == 'list':
         for row in store.list_tokens():
             print(row['id'], 'user=' + str(row['user_id']), time.strftime('%Y-%m-%d', time.gmtime(row['created'])), row['label'])

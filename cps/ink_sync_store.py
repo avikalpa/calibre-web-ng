@@ -11,8 +11,46 @@ import secrets
 import sqlite3
 import time
 
-MAX_FILE = 64 * 1024 * 1024
-MAX_USER_BYTES = 512 * 1024 * 1024
+
+
+def _setting(name, default, minimum=1):
+    """A positive integer from the environment, or the default if unset or invalid."""
+    try:
+        value = int(os.environ.get(name, ''))
+    except ValueError:
+        return default
+    return value if value >= minimum else default
+
+
+MIB = 1024 * 1024
+DAY = 86400
+MAX_FILE = _setting('INK_SYNC_MAX_FILE_MB', 64) * MIB
+
+
+class Policy:
+    """What the server keeps. Current versions are always kept; history is bounded.
+
+    - keep_revisions: older revisions kept per file, newest first.
+    - keep_days: older revisions past the newest `min_keep` are dropped after this age.
+    - min_keep: this many of the newest older revisions are kept regardless of age.
+    - path_history_bytes: cap on the bytes of older revisions of one file.
+    - tombstone_days: a deleted file's record and history are removed after this long.
+    - user_bytes: everything stored for one user, current files included.
+    - max_rows: a sanity bound on stored revisions per user.
+    """
+
+    def __init__(self, keep_revisions=None, keep_days=None, min_keep=None, path_history_bytes=None,
+                 tombstone_days=None, user_bytes=None, max_rows=None):
+        self.keep_revisions = keep_revisions or _setting('INK_SYNC_KEEP_REVISIONS', 10)
+        self.keep_days = keep_days or _setting('INK_SYNC_KEEP_DAYS', 30)
+        self.min_keep = min_keep if min_keep is not None else _setting('INK_SYNC_MIN_KEEP', 3, 0)
+        self.path_history_bytes = path_history_bytes or _setting('INK_SYNC_PATH_HISTORY_MB', 256) * MIB
+        self.tombstone_days = tombstone_days or _setting('INK_SYNC_TOMBSTONE_DAYS', 90)
+        self.user_bytes = user_bytes or _setting('INK_SYNC_QUOTA_MB', 2048) * MIB
+        self.max_rows = max_rows or _setting('INK_SYNC_MAX_ROWS', 200000)
+
+
+MAX_USER_BYTES = Policy().user_bytes
 
 
 class Conflict(Exception):
@@ -40,7 +78,9 @@ def validate_path(value):
 
 
 class Store:
-    def __init__(self, path):
+    def __init__(self, path, policy=None):
+        self.policy = policy or Policy()
+        self.clock = time.time
         self.path = Path(path)
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         if self.path.is_symlink():
@@ -162,19 +202,26 @@ class Store:
         db = self.connect()
         try:
             db.execute('BEGIN IMMEDIATE')
-            row = db.execute('SELECT revision, deleted FROM ink_files WHERE user_id=? AND path=?', (user_id, path)).fetchone()
+            now = int(self.clock())
+            row = db.execute('SELECT revision, deleted, length(data) AS size FROM ink_files WHERE user_id=? AND path=?',
+                             (user_id, path)).fetchone()
             current = row['revision'] if row and not row['deleted'] else None
             if current != expected:
                 raise Conflict()
-            used = db.execute('SELECT COALESCE(SUM(length(data)),0) FROM ink_history WHERE user_id=?', (user_id,)).fetchone()[0]
-            count = db.execute('SELECT COUNT(*) FROM ink_history WHERE user_id=?', (user_id,)).fetchone()[0]
-            if used + len(data) > MAX_USER_BYTES or count >= 10000:
-                raise QuotaExceeded()
-            revision, digest, now = secrets.token_hex(16), hashlib.sha256(data).hexdigest(), int(time.time())
+            self._prune_path(db, user_id, path, now)
+            replaced = (row['size'] or 0) if row else 0
+            # the new bytes are stored twice (current file and its history row)
+            needed = 2 * len(data) - replaced
+            if self._stored(db, user_id) + needed > self.policy.user_bytes or self._rows(db, user_id) >= self.policy.max_rows:
+                self._sweep(db, user_id, now, aggressive=True)
+                if self._stored(db, user_id) + needed > self.policy.user_bytes or self._rows(db, user_id) >= self.policy.max_rows:
+                    raise QuotaExceeded()
+            revision, digest = secrets.token_hex(16), hashlib.sha256(data).hexdigest()
             values = (user_id, path, revision, digest, data, now, 0)
             db.execute('INSERT INTO ink_history VALUES (?,?,?,?,?,?,?)', values)
             db.execute('INSERT OR REPLACE INTO ink_files VALUES (?,?,?,?,?,?,?)', values)
             db.execute('INSERT INTO ink_generation VALUES (?,1) ON CONFLICT(user_id) DO UPDATE SET revision=revision+1', (user_id,))
+            self._prune_path(db, user_id, path, now)
             db.commit()
             return {'rel': path, 'rev': revision, 'size': len(data), 'hash': digest, 'mtime': now}
         except BaseException:
@@ -182,6 +229,83 @@ class Store:
             raise
         finally:
             db.close()
+
+    @staticmethod
+    def _stored(db, user_id):
+        """Bytes held for a user: every retained revision plus the current-file copies."""
+        history = db.execute('SELECT COALESCE(SUM(length(data)),0) FROM ink_history WHERE user_id=?', (user_id,)).fetchone()[0]
+        live = db.execute('SELECT COALESCE(SUM(length(data)),0) FROM ink_files WHERE user_id=?', (user_id,)).fetchone()[0]
+        return history + live
+
+    @staticmethod
+    def _rows(db, user_id):
+        return db.execute('SELECT COUNT(*) FROM ink_history WHERE user_id=?', (user_id,)).fetchone()[0]
+
+    def _prune_path(self, db, user_id, path, now, aggressive=False):
+        """Drop old revisions of one file by policy. The current revision is never dropped."""
+        policy = self.policy
+        file_row = db.execute('SELECT revision FROM ink_files WHERE user_id=? AND path=?', (user_id, path)).fetchone()
+        current = file_row['revision'] if file_row else None
+        older = [r for r in db.execute(
+            'SELECT rowid AS id, revision, updated, COALESCE(length(data),0) AS size FROM ink_history '
+            'WHERE user_id=? AND path=? ORDER BY rowid DESC', (user_id, path)) if r['revision'] != current]
+        keep_n = 1 if aggressive else policy.min_keep
+        limit = keep_n if aggressive else policy.keep_revisions
+        cutoff = now - policy.keep_days * DAY
+        kept, used = [], 0
+        for index, r in enumerate(older):
+            protected = index < keep_n
+            fresh = index < limit and r['updated'] >= cutoff
+            if not (protected or fresh):
+                continue
+            if kept and used + r['size'] > policy.path_history_bytes:
+                continue
+            kept.append(r['id'])
+            used += r['size']
+        drop = [r['id'] for r in older if r['id'] not in set(kept)]
+        for start in range(0, len(drop), 500):
+            chunk = drop[start:start + 500]
+            db.execute('DELETE FROM ink_history WHERE rowid IN (%s)' % ','.join('?' * len(chunk)), chunk)
+        return len(drop)
+
+    def _sweep(self, db, user_id, now, aggressive=False):
+        """Expire old deletion records, then prune every file of one user."""
+        cutoff = now - self.policy.tombstone_days * DAY
+        for row in db.execute('SELECT path FROM ink_files WHERE user_id=? AND deleted=1 AND updated<?',
+                              (user_id, cutoff)).fetchall():
+            db.execute('DELETE FROM ink_history WHERE user_id=? AND path=?', (user_id, row['path']))
+            db.execute('DELETE FROM ink_files WHERE user_id=? AND path=?', (user_id, row['path']))
+        for row in db.execute('SELECT DISTINCT path FROM ink_history WHERE user_id=?', (user_id,)).fetchall():
+            self._prune_path(db, user_id, row['path'], now, aggressive)
+
+    def prune(self, user_id=None):
+        """Apply the retention policy to one user, or all. Returns the revisions removed."""
+        db = self.connect()
+        try:
+            db.execute('BEGIN IMMEDIATE')
+            before = db.execute('SELECT COUNT(*) FROM ink_history').fetchone()[0]
+            users = [user_id] if user_id is not None else [r[0] for r in db.execute('SELECT DISTINCT user_id FROM ink_history')]
+            for user in users:
+                self._sweep(db, user, int(self.clock()))
+            after = db.execute('SELECT COUNT(*) FROM ink_history').fetchone()[0]
+            db.commit()
+            return before - after
+        except BaseException:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    def usage(self):
+        """Per-user totals: files, retained revisions and stored bytes against the limit."""
+        with closing(self.connect()) as db:
+            users = [r[0] for r in db.execute('SELECT user_id FROM ink_files UNION SELECT user_id FROM ink_history ORDER BY 1')]
+            report = []
+            for user in users:
+                files = db.execute('SELECT COUNT(*) FROM ink_files WHERE user_id=? AND deleted=0', (user,)).fetchone()[0]
+                report.append({'user_id': user, 'files': files, 'revisions': self._rows(db, user),
+                               'stored_bytes': self._stored(db, user), 'limit_bytes': self.policy.user_bytes})
+        return report
 
     def delete(self, user_id, path, expected):
         path = validate_path(path)
@@ -193,11 +317,12 @@ class Store:
                 raise NotFound()
             if not expected or expected != row['revision']:
                 raise Conflict()
-            revision, now = secrets.token_hex(16), int(time.time())
+            revision, now = secrets.token_hex(16), int(self.clock())
             values = (user_id, path, revision, '', None, now, 1)
             db.execute('INSERT INTO ink_history VALUES (?,?,?,?,?,?,?)', values)
             db.execute('INSERT OR REPLACE INTO ink_files VALUES (?,?,?,?,?,?,?)', values)
             db.execute('INSERT INTO ink_generation VALUES (?,1) ON CONFLICT(user_id) DO UPDATE SET revision=revision+1', (user_id,))
+            self._prune_path(db, user_id, path, now)
             db.commit()
         except BaseException:
             db.rollback()
