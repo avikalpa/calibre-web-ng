@@ -70,10 +70,12 @@ Things worth knowing before you rely on it:
 - KOReader's own highlights and reading position are not part of this; they need KOReader's
   separate progress sync.
 - Patch status: the provider patch targets Ink Away 4.7.0 exactly and refuses anything else.
-- Test status: the server, the plugin patch and the sync engine are covered by automated tests, and
-  readers on Linux and Android connect to a live server with the patch. A Kobo has not been tested
-  yet; it runs the same plugin, so it should behave the same, but that is an expectation and not a
-  result.
+- Test status: the server, the plugin patch and the sync engine are covered by automated tests.
+  By hand, ink drawn on an Android phone was synced through a live server and appeared on a Linux
+  desktop reader for both an EPUB (where it follows its text, as above) and a PDF (where it landed
+  exactly), with no conflicts or errors. Not yet tried by hand: the opposite direction, two readers
+  editing the same book while one is offline, and a Kobo. A Kobo runs the same plugin, so it should
+  behave the same, but that is an expectation and not a result.
 
 A Kobo away from your home network needs a way to reach a server that is not on the public
 internet. The usual answer is a mesh VPN such as Tailscale on the reader; see the
