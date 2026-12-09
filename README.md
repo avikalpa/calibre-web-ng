@@ -17,7 +17,9 @@ that will not overwrite your edition's cover, and shelves that stay the way you 
 - **Archived books stay on their shelves.** A book you explicitly placed on a shelf stays visible
   there after you archive it, instead of disappearing from a collection you curated.
 - **Optional Ink Away sync.** The [Ink Away integration](integrations/ink-away/README.md) keeps
-  handwritten book ink and notebooks in a private database on your own Calibre-Web NG server.
+  handwritten book ink and notebooks in a private database on your own Calibre-Web NG server, so
+  calibre plus this server can be the whole stack: no separate sync service or cloud account.
+  See [Handwriting across your readers](#handwriting-across-your-readers).
 
 ## Start using it
 
@@ -40,6 +42,37 @@ cd calibre-web-ng
 It uses your calibre library and Calibre-Web's application database. **Back up both before
 pointing it at an existing installation.** For unattended updates of an existing Linux
 installation, see the [updater and systemd examples](scripts/README.md).
+
+## Handwriting across your readers
+
+[Ink Away](https://github.com/EmirErtorer/ink-away.koplugin) is a KOReader plugin for handwriting.
+It has three kinds of content, and the fork can sync each of them between any readers that run
+KOReader with the plugin (Android, Linux desktop or laptop, and Kobo):
+
+- **Notebooks and drawings.** Multi-page notebooks (lined, grid, dotted or planner paper) and
+  single-canvas drawings, kept in Ink Away's own library. Synced by default.
+- **Book notes.** A notebook kept for each book you read. Synced by default.
+- **Ink on book pages.** What you write on the pages of an EPUB or PDF, anchored to the text.
+  Off by default in Ink Away: turn on **Ink on book pages** under *What to sync*, on every reader.
+
+Setup is one revocable token per reader; see the [integration guide](integrations/ink-away/README.md).
+Things worth knowing before you rely on it:
+
+- Books are matched between readers by file checksum, so every reader needs the **same book file**.
+- A book's ink is held back while that book is **open** on a reader, so a sync you start in the
+  middle of reading uploads everything except that book. Close the book (or leave it) and the ink is
+  sent; open it on another reader and the newer ink is fetched.
+- KOReader's own highlights and reading position are not part of this; they need KOReader's
+  separate progress sync.
+- Patch status: the provider patch targets Ink Away 4.7.0 exactly and refuses anything else.
+- Test status: the server, the plugin patch and the sync engine are covered by automated tests, and
+  readers on Linux and Android connect to a live server with the patch. A Kobo has not been tested
+  yet; it runs the same plugin, so it should behave the same, but that is an expectation and not a
+  result.
+
+A Kobo away from your home network needs a way to reach a server that is not on the public
+internet. The usual answer is a mesh VPN such as Tailscale on the reader; see the
+[Kobo guidance](https://github.com/avikalpa/kobo-agent-skill) for options and their trade-offs.
 
 ## Scope and provenance
 
