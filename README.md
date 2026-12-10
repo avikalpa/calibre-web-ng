@@ -96,7 +96,7 @@ Things worth knowing before you rely on it:
 
 A library you host yourself is private by default, which also means it is unreachable once you
 leave the house. You do not have to put it on the public internet to fix that. A mesh VPN such as
-[Tailscale](https://tailscale.com) gives your own devices (phone, laptop, tablet, and in time an
+[Tailscale](https://tailscale.com) gives your own devices (phone, laptop, tablet,
 e-reader) a private network that follows them. Your library keeps no public address; only devices
 you have signed in can reach it. Tailscale has a free personal tier at the time of writing; check
 its current terms.
