@@ -1,5 +1,9 @@
 # Updating a systemd installation
 
+A timer that updates a library server is only worth having if a bad release cannot take the library
+or its databases with it. The updater below stages and tests first, backs up before it switches, and
+switches back if the new release does not start.
+
 `update-installation.py` is an example updater for a Linux installation whose
 active checkout is a symlink to a release directory. It checks out the fork's
 specified branch into a new release, carries the existing Python packages

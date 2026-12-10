@@ -1,25 +1,40 @@
 # Calibre-Web NG
 
-[Calibre-Web](https://github.com/janeczku/calibre-web) is workhorse software for serving a calibre
-library, and it looks like an admin panel. It also drops a book from a shelf you curated by hand
-the moment you archive it. This is my personal fork: a calmer, warmer library, metadata search
-that will not overwrite your edition's cover, and shelves that stay the way you arranged them.
+**Your books and your handwriting, served from one private library.**
 
-![The library home page](docs/screenshots/library.png)
+[Calibre-Web](https://github.com/janeczku/calibre-web) is workhorse software for serving a calibre
+library, and it looks like an admin panel. It drops a book from a shelf you curated by hand the
+moment you archive it, and it stops at books: the notes you write on an e-reader go to somebody
+else's cloud, or nowhere. This is my fork. It syncs handwriting from KOReader through the same
+server that holds the books, so calibre plus this one service is the whole stack.
+
+![A library of public-domain books in Calibre-Web NG](docs/screenshots/library.png)
 
 ## What's different here
 
-- **A warmer interface.** Revised theme, typography and library layout, set in Instrument Sans and
-  Newsreader.
-- **Work-level metadata search against Open Library.** Search for a work by title or author
-  without treating an arbitrary edition as the exact book you own. Work-level results leave
-  edition-specific fields such as cover and publisher untouched.
-- **Archived books stay on their shelves.** A book you explicitly placed on a shelf stays visible
-  there after you archive it, instead of disappearing from a collection you curated.
-- **Optional Ink Away sync.** The [Ink Away integration](integrations/ink-away/README.md) keeps
-  handwritten book ink and notebooks in a private database on your own Calibre-Web NG server, so
-  calibre plus this server can be the whole stack: no separate sync service or cloud account.
-  See [Handwriting across your readers](#handwriting-across-your-readers).
+- **Handwriting sync, built in.** With the [Ink Away](https://github.com/EmirErtorer/ink-away.koplugin)
+  KOReader plugin, notebooks, per-book notes and ink on book pages sync between Kobo, Android and
+  Linux readers through a private SQLite database beside `app.db`. No separate sync service, no
+  cloud account. See [Handwriting across your readers](#handwriting-across-your-readers).
+- **Pair a reader by dropping a file.** One command writes `calibre-connect.txt`; copy it to the
+  reader, tap Connect, and the plugin signs in and deletes the file. Nobody types a 43-character
+  token on e-ink. Each reader has its own token, and you can list and revoke one without holding it,
+  which matters when a reader is lost.
+- **History that cannot end sync.** Each file keeps its current version and a bounded history (the
+  newest ten older revisions under thirty days old, at least three). When the per-user limit is
+  reached, old history is pruned first; a write is refused only if the live files alone do not fit.
+- **A calmer interface.** A revised theme, typography and library layout instead of the admin-panel
+  look.
+- **Archived books stay on their shelves.** A book you explicitly placed on a shelf stays there
+  after you archive it.
+- **Work-level metadata search against Open Library.** Search by title or author without treating an
+  arbitrary edition as the book you own; edition fields such as cover and publisher are left alone.
+- **Uploads never overwrite a format.** Uploading a format the book already has is refused instead
+  of silently replacing the file.
+- **Updates that stop before touching your database.** The [example updater](scripts/README.md)
+  stages a release, runs the tests before stopping the service, takes verified SQLite backups
+  (the ink database included), switches back if the new release does not answer, and holds any update
+  that touches schema or migration code for a person to review.
 
 ## Start using it
 
@@ -73,9 +88,9 @@ Things worth knowing before you rely on it:
 - Test status: the server, the plugin patch and the sync engine are covered by automated tests.
   By hand, ink drawn on an Android phone was synced through a live server and appeared on a Linux
   desktop reader for both an EPUB (where it follows its text, as above) and a PDF (where it landed
-  exactly), with no conflicts or errors. Not yet tried by hand: the opposite direction, two readers
-  editing the same book while one is offline, and a Kobo. A Kobo runs the same plugin, so it should
-  behave the same, but that is an expectation and not a result.
+  exactly), with no conflicts or errors. A Kobo Libra Colour connected through `calibre-connect.txt` and synced with
+  no errors. Not yet tried by hand: the opposite direction (Linux to Android), ink drawn on the Kobo
+  arriving on another reader, and two readers editing the same book while one is offline.
 
 ## Your library from anywhere, without exposing it
 
@@ -108,9 +123,11 @@ Two requirements to know about:
 
 Phones and laptops are straightforward: install the Tailscale app and sign in. Always-on VPNs can
 cost battery, especially on Android, so many people turn it on only when away from home. An
-e-reader is harder (a Kobo needs a community add-on and a firmware-matched install), and the
-tradeoffs are written up in the [Kobo guidance](https://github.com/avikalpa/kobo-agent-skill).
-This fork has not yet been tested on a Kobo.
+e-reader is harder. For a Kobo, [kobo-private-stack](https://github.com/avikalpa/kobo-private-stack)
+keeps Tailscale off at home (it recognises home by the Wi-Fi name) and stops it when the Wi-Fi
+goes; on a Libra Colour, a start from its menu reached this library over the tunnel from a phone
+hotspot. The
+[Kobo agent skill](https://github.com/avikalpa/kobo-agent-skill) walks through the whole setup.
 
 ## Scope and provenance
 
@@ -127,4 +144,5 @@ Calibre-Web is the work of [janeczku](https://github.com/janeczku/calibre-web) a
 copyright notices and the same **GPL-3.0** licence ([`LICENSE`](LICENSE)). The bundled fonts,
 [Instrument Sans](https://fonts.google.com/specimen/Instrument+Sans) and
 [Newsreader](https://fonts.google.com/specimen/Newsreader), are under the **SIL Open Font License
-1.1**; their notices sit beside the font files and must travel with them.
+1.1**; their notices sit beside the font files and must travel with them. The screenshot shows a
+demonstration library of Project Gutenberg books.

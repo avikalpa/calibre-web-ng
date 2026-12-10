@@ -1,6 +1,7 @@
 # Ink Away sync
 
-This integration lets Ink Away 4.7.0 synchronize through a Calibre-Web NG
+Handwriting on an e-reader is only safe once it exists somewhere else, and Ink Away's own sync
+options are Dropbox, Google Drive and OneDrive. This integration lets Ink Away 4.7.0 synchronize through a Calibre-Web NG
 installation. It uses a separate SQLite database in the Calibre-Web application
 configuration directory; it does not write to calibre's `metadata.db` or turn
 OPDS itself into a sync service. Each reader receives its own revocable token,
