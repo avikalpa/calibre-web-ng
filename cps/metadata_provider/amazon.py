@@ -91,7 +91,7 @@ class Amazon(Metadata):
                     except (AttributeError, TypeError):
                         return []  # if there is no description it is not a book and therefore should be ignored
                     try:
-                        match.title = soup2.find("span", attrs={"id": "productTitle"}).text
+                        match.title = soup2.find("span", attrs={"id": "productTitle"}).get_text(strip=True)
                     except (AttributeError, TypeError):
                         match.title = ""
                     try:
