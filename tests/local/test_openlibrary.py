@@ -35,9 +35,15 @@ spec=importlib.util.spec_from_file_location('ol',str(__import__('pathlib').Path(
 ol=importlib.util.module_from_spec(spec); spec.loader.exec_module(ol)
 class Tests(unittest.TestCase):
     def test_work_no_fabricated_edition(self):
-        r=types.SimpleNamespace(raise_for_status=lambda:None,json=lambda:{'docs':[{'key':'/works/OL1W','title':'The Hobbit','author_name':['J. R. R. Tolkien'],'isbn':['bad'],'publisher':['wrong']},{'key':'javascript:bad','title':'Bad'}]})
-        with patch.object(ol.requests,'get',return_value=r): out=ol.OpenLibrary().search('Hobbit')
-        self.assertEqual(len(out),1); self.assertEqual(out[0].authors,['J. R. R. Tolkien']); self.assertEqual(out[0].cover,''); self.assertNotIn('isbn',out[0].identifiers); self.assertEqual(out[0].publisher,'')
+        r=types.SimpleNamespace(raise_for_status=lambda:None,json=lambda:{'docs':[{'key':'/works/OL1W','title':'The Hobbit','author_name':['J. R. R. Tolkien'],'isbn':['bad'],'publisher':['wrong'],'cover_i':123,'first_publish_year':1937},{'key':'javascript:bad','title':'Bad'}]})
+        w=types.SimpleNamespace(raise_for_status=lambda:None,json=lambda:{'description':{'value':'A hobbit leaves home.\n----------\nSee also [x][1]'}})
+        with patch.object(ol.requests,'get',side_effect=[r,w]): out=ol.OpenLibrary().search('Hobbit')
+        self.assertEqual(len(out),1); self.assertEqual(out[0].authors,['J. R. R. Tolkien']); self.assertNotIn('isbn',out[0].identifiers); self.assertEqual(out[0].publisher,'')
+        self.assertEqual(out[0].cover,'https://covers.openlibrary.org/b/id/123-L.jpg'); self.assertEqual(out[0].publishedDate,'1937'); self.assertEqual(out[0].description,'A hobbit leaves home.')
+    def test_no_cover_uses_generic_and_failed_description_is_empty(self):
+        r=types.SimpleNamespace(raise_for_status=lambda:None,json=lambda:{'docs':[{'key':'/works/OL2W','title':'Untitled','author_name':[]}]})
+        with patch.object(ol.requests,'get',side_effect=[r,requests.Timeout()]): out=ol.OpenLibrary().search('Untitled','/generic.jpg')
+        self.assertEqual(out[0].cover,'/generic.jpg'); self.assertEqual(out[0].description,'')
     def test_error_is_not_empty_search(self):
         with patch.object(ol.requests,'get',side_effect=requests.Timeout()): self.assertIsNone(ol.OpenLibrary().search('Hobbit'))
     def test_malformed_payload(self):

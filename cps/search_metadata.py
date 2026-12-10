@@ -31,7 +31,7 @@ from sqlalchemy.exc import InvalidRequestError, OperationalError
 from sqlalchemy.orm.attributes import flag_modified
 
 from cps.services.Metadata import Metadata
-from . import constants, logger, ub, web_server
+from . import config, constants, logger, ub, web_server
 from .usermanagement import user_login_required
 
 
@@ -158,6 +158,7 @@ def metadata_search():
     active = current_user.view_settings.get("metadata", {})
     locale = get_locale()
     asked = failed = 0
+    failed_names = []
     if query:
         static_cover = url_for("static", filename="generic_cover.jpg")
         # ret = cl[0].search(query, static_cover, locale)
@@ -177,10 +178,20 @@ def metadata_search():
                     records = None
                 if records is None:     # failed, as opposed to found nothing
                     failed += 1
+                    failed_names.append(_failure_label(meta[future]))
                     continue
                 data.extend(_serialize_metadata_records(records))
     # Nothing to say about the keyword if every source failed, so 502 makes the
     # client show "Search error!" rather than "No Result(s) found!".
-    if asked and failed == asked:
-        return make_response(jsonify(data), 502)
-    return make_response(jsonify(data))
+    response = make_response(jsonify(data), 502 if asked and failed == asked else 200)
+    if failed_names:
+        # Named, so the page can say which source to fix instead of only "Search error!".
+        response.headers["X-Metadata-Failed"] = "; ".join(failed_names)
+    return response
+
+
+def _failure_label(provider):
+    if provider.__id__ == "google" and not config.config_googlebooks_api_key:
+        # Without a key, every server shares one small daily quota that is usually used up.
+        return "Google Books (searches without an API key are refused; add a key in Admin > Basic Configuration)"
+    return provider.__name__

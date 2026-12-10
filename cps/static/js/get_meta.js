@@ -86,6 +86,14 @@ $(function () {
         $("#identifier-table").append(line);
     }
 
+    // The server names sources that failed, so the page can say which one to fix.
+    function showFailedSources (xhr) {
+        var failed = xhr && xhr.getResponseHeader("X-Metadata-Failed");
+        if (failed) {
+            $("#meta-info").prepend($("<p class=\"text-warning\"></p>").text("Not searched: " + failed));
+        }
+    }
+
     function doSearch (keyword) {
         if (keyword) {
             $("#meta-info").text(msg.loading);
@@ -94,7 +102,7 @@ $(function () {
                 type: "POST",
                 data: {"query": keyword},
                 dataType: "json",
-                success: function success(data) {
+                success: function success(data, status, xhr) {
                     if (data.length) {
                         $("#meta-info").html("<ul id=\"book-list\" class=\"media-list\"></ul>");
                         data.forEach(function(book) {
@@ -108,9 +116,11 @@ $(function () {
                     else {
                         $("#meta-info").html("<p class=\"text-danger\">" + msg.no_result + "</p>" + $("#meta-info")[0].innerHTML)
                     }
+                    showFailedSources(xhr);
                 },
-                error: function error() {
+                error: function error(xhr) {
                     $("#meta-info").html("<p class=\"text-danger\">" + msg.search_error + "</p>" + $("#meta-info")[0].innerHTML);
+                    showFailedSources(xhr);
                 },
             });
         }
