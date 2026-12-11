@@ -31,7 +31,7 @@ from sqlalchemy.exc import InvalidRequestError, OperationalError
 from sqlalchemy.orm.attributes import flag_modified
 
 from cps.services.Metadata import Metadata
-from . import config, constants, logger, ub, web_server
+from . import constants, logger, ub, web_server
 from .usermanagement import user_login_required
 
 
@@ -191,7 +191,5 @@ def metadata_search():
 
 
 def _failure_label(provider):
-    if provider.__id__ == "google" and not config.config_googlebooks_api_key:
-        # Without a key, every server shares one small daily quota that is usually used up.
-        return "Google Books (searches without an API key are refused; add a key in Admin > Basic Configuration)"
-    return provider.__name__
+    hint = getattr(provider, "failure_hint", lambda: "")()
+    return "{} ({})".format(provider.__name__, hint) if hint else provider.__name__

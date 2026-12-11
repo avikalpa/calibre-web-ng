@@ -17,6 +17,7 @@
 #  along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 # Google Books api document: https://developers.google.com/books/docs/v1/using
+import os
 from typing import Dict, List, Optional
 from urllib.parse import quote
 from datetime import datetime
@@ -37,6 +38,21 @@ log = logger.create()
 RETRY = Retry(total=3, backoff_factor=0.3, status_forcelist=(500, 502, 503, 504),
               raise_on_status=False)
 TIMEOUT = (5, 15)
+
+
+
+def api_key():
+    """The Google Books API key: the one saved in the admin page, else GOOGLE_BOOKS_API_KEY, else the contents of the
+    file named by GOOGLE_BOOKS_API_KEY_FILE (a Docker or systemd secret). Empty when none is set."""
+    key = (config.config_googlebooks_api_key or "").strip() or os.environ.get("GOOGLE_BOOKS_API_KEY", "").strip()
+    path = os.environ.get("GOOGLE_BOOKS_API_KEY_FILE", "").strip()
+    if not key and path:
+        try:
+            with open(path, encoding="utf-8") as f:
+                key = f.read().strip()
+        except (OSError, UnicodeDecodeError) as e:
+            log.error("GOOGLE_BOOKS_API_KEY_FILE could not be read: %s", e)
+    return key
 
 
 class Google(Metadata):
@@ -60,14 +76,16 @@ class Google(Metadata):
                 query = "+".join(tokens)
             # Read per search, so a key saved in the admin page takes effect
             # without a restart.
-            key = config.config_googlebooks_api_key
+            key = api_key()
             try:
                 # A session per call: Session is not thread-safe and the
                 # providers are searched in a thread pool.
                 session = requests.Session()
                 session.mount("https://", HTTPAdapter(max_retries=RETRY))
                 results = session.get(
-                    Google.SEARCH_URL + query + ("&key=" + key if key else ""),
+                    Google.SEARCH_URL + query,
+                    # A header, not a URL parameter: a failed request is logged with its URL.
+                    headers={"X-Goog-Api-Key": key} if key else {},
                     timeout=TIMEOUT)
                 results.raise_for_status()
             except Exception as e:
@@ -80,6 +98,14 @@ class Google(Metadata):
                     )
                 )
         return val
+
+    @staticmethod
+    def failure_hint():
+        """What the search page should add when this source fails."""
+        if not api_key():
+            # Without a key, every server shares one small daily quota that is usually used up.
+            return "searches without an API key are refused; add one in Admin > Basic Configuration"
+        return ""
 
     def _parse_search_result(
         self, result: Dict, generic_cover: str, locale: str

@@ -160,6 +160,8 @@
     <div class="form-group">
       <label for="config_googlebooks_api_key">{{_('Google Books API Key')}}</label>
       <input type="text" class="form-control" id="config_googlebooks_api_key" name="config_googlebooks_api_key" value="{% if config.config_googlebooks_api_key != '' %}{{ config.config_googlebooks_api_key }}{% endif %}" autocomplete="off">
+      <p class="help-block">{{_('Free, and needed for Google Books results and covers in the metadata search. Takes effect on save.')}}
+        <a href="https://console.cloud.google.com/apis/library/books.googleapis.com" target="_blank" rel="noopener noreferrer">{{_('Enable the Books API and create a key')}}</a></p>
     </div>
     <div class="form-group">
       <input type="checkbox" id="config_allow_reverse_proxy_header_login" name="config_allow_reverse_proxy_header_login" data-control="reverse-proxy-login-settings" {% if config.config_allow_reverse_proxy_header_login %}checked{% endif %}>
