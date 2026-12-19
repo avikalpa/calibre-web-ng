@@ -34,6 +34,7 @@ def main():
     from .basic import basic
     from .opds import opds
     from .ink_sync import ink_sync
+    from .anki_sync import anki, proxy as anki_proxy, start as start_anki
     from . import csrf
     from .admin import admi
     from .gdrive import gdrive
@@ -73,6 +74,9 @@ def main():
     if csrf:
         csrf.exempt(ink_sync)
     app.register_blueprint(ink_sync)
+    if csrf:
+        csrf.exempt(anki_proxy)   # (Anki clients post here; the page's own forms keep their token)
+    app.register_blueprint(anki)
     app.register_blueprint(jinjia)
     app.register_blueprint(about)
     app.register_blueprint(shelf)
@@ -87,5 +91,6 @@ def main():
         app.register_blueprint(kobo_auth)
     if oauth_available:
         app.register_blueprint(oauth)
+    start_anki()
     success = web_server.start()
     sys.exit(0 if success else 1)

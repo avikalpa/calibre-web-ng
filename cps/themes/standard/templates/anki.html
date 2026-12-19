@@ -1,0 +1,83 @@
+{% extends theme("layout.html") %}
+{% block body %}
+<div class="container-fluid px-0" style="max-width: 46rem">
+  <h3 class="mb-2">{{_('Anki')}}</h3>
+  <p class="text-muted">{{_('Sync your Anki flashcards with this library from Anki on your computer, AnkiDroid, or KOReader (Ink Away), and keep backups of your AnkiWeb collection.')}}</p>
+  {% if not available %}
+  <div class="alert alert-warning">{{_('Anki support is not installed on this server (the "anki" Python package).')}}</div>
+  {% else %}
+
+  <h4 class="mt-4">{{_('Sync with this library')}}</h4>
+  {% if password %}
+  <div class="alert alert-success">
+    <p class="mb-2">{{_('Your new sync password. It is shown only now; write it down or type it into Anki at once.')}}</p>
+    <p class="mb-0 fs-4"><code id="anki_password">{{ password }}</code></p>
+  </div>
+  {% endif %}
+  {% if row.pw_hash %}
+  <table class="table table-sm align-middle">
+    <tr><th class="w-25">{{_('Server')}}</th><td><code>{{ address }}</code></td></tr>
+    <tr><th>{{_('Username')}}</th><td><code>{{ row.name }}</code></td></tr>
+    <tr><th>{{_('Status')}}</th><td>{% if running %}{{_('Running')}}{% else %}{{_('Not running')}}{% endif %}</td></tr>
+  </table>
+  <p class="small text-muted">{{_('In Anki: Preferences, Syncing, Self-hosted sync server: enter the server address, then sync and sign in with this username and password. In AnkiDroid: Settings, Sync, Custom sync server. In Ink Away: Flashcards, Sync, Anki server.')}}</p>
+  <form method="post" class="d-flex gap-2 flex-wrap">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline-secondary" name="action" value="password">{{_('New sync password')}}</button>
+    <button class="btn btn-outline-danger" name="action" value="disable">{{_('Turn off')}}</button>
+  </form>
+  {% else %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-primary" name="action" value="password">{{_('Turn on and get a sync password')}}</button>
+  </form>
+  {% endif %}
+
+  <h4 class="mt-5">{{_('AnkiWeb backup')}}</h4>
+  {% if row.ankiweb_hkey %}
+  <p>{{_('Connected as')}} <strong>{{ row.ankiweb_user }}</strong>. {{_('The library copies your AnkiWeb collection once a day. It only ever downloads: nothing on AnkiWeb is changed.')}}</p>
+  <form method="post" class="d-flex gap-2 flex-wrap mb-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline-secondary" name="action" value="backup">{{_('Back up now')}}</button>
+    <button class="btn btn-outline-danger" name="action" value="ankiweb-off">{{_('Disconnect')}}</button>
+  </form>
+  {% if row.pw_hash %}
+  <form method="post" class="border rounded p-3 mb-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p class="mb-2"><strong>{{_('Move to this library')}}</strong>: {{_('replace your collection on this library with the AnkiWeb one (what the library held is backed up first). Then point each device at this library and download from it when Anki asks.')}}</p>
+    <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="confirm" value="yes" id="anki_confirm"><label class="form-check-label" for="anki_confirm">{{_('Replace my collection on this library')}}</label></div>
+    <button class="btn btn-outline-primary" name="action" value="adopt">{{_('Copy AnkiWeb collection here')}}</button>
+  </form>
+  {% endif %}
+  {% else %}
+  <form method="post" class="row g-2" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="col-md-5"><input class="form-control" type="email" name="email" placeholder="{{_('AnkiWeb email')}}"></div>
+    <div class="col-md-4"><input class="form-control" type="password" name="ankiweb_password" placeholder="{{_('AnkiWeb password')}}"></div>
+    <div class="col-md-3"><button class="btn btn-primary w-100" name="action" value="ankiweb">{{_('Connect')}}</button></div>
+    <p class="small text-muted mt-1">{{_('The password goes to AnkiWeb once to get a sign-in key, and is not stored.')}}</p>
+  </form>
+  {% endif %}
+
+  {% if runs %}
+  <table class="table table-sm mt-3">
+    <thead><tr><th>{{_('Copy')}}</th><th>{{_('Last run')}}</th><th>{{_('Result')}}</th></tr></thead>
+    {% for source, r in runs.items() %}
+    <tr><td>{% if source == 'ankiweb' %}AnkiWeb{% else %}{{_('This library')}}{% endif %}</td>
+        <td>{{ r.at|int|anki_time }}</td>
+        <td class="{% if not r.ok %}text-danger{% endif %}">{{ r.message }}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  {% if backups %}
+  <h5 class="mt-4">{{_('Backups')}}</h5>
+  <p class="small text-muted">{{_('Open a backup in Anki with File, Import. The last 14 of each kind are kept.')}}</p>
+  <ul class="list-unstyled">
+    {% for b in backups %}
+    <li><a href="{{ url_for('anki.download', name=b.name) }}">{{ b.name }}</a> <span class="text-muted small">({{ (b.size / 1048576)|round(1) }} MB)</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

@@ -74,6 +74,14 @@
         </div>
           {% endfor %}
         {% endif %}
+        {% if not new_user and content.id == current_user.id %}
+        <div class="form-group">
+            <label class="form-label">{{ _('Anki')}}</label>
+            <div class="config-actions row gy-2"><div class="col-12 col-md-6">
+                <a class="btn btn-outline-secondary w-100" id="config_anki" href="{{ url_for('anki.page') }}">{{_('Anki sync and backups')}}</a>
+            </div></div>
+        </div>
+        {% endif %}
         {% if kobo_support and not new_user %}
         <div class="form-group">
             <label class="form-label">{{ _('Kobo Sync Token')}}</label>

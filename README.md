@@ -23,6 +23,10 @@ server that holds the books, so calibre plus this one service is the whole stack
 - **History that cannot end sync.** Each file keeps its current version and a bounded history (the
   newest ten older revisions under thirty days old, at least three). When the per-user limit is
   reached, old history is pruned first; a write is refused only if the live files alone do not fit.
+- **Your Anki server, and a backup of AnkiWeb.** The library can run Anki's own sync server, so Anki
+  desktop, AnkiDroid and KOReader sync flashcards with it instead of (or as well as) AnkiWeb, and it
+  keeps a daily, download-only copy of each user's AnkiWeb collection. See
+  [Anki flashcards](#anki-flashcards).
 - **A calmer interface.** A revised theme, typography and library layout instead of the admin-panel
   look.
 - **Archived books stay on their shelves.** A book you explicitly placed on a shelf stays there
@@ -125,6 +129,39 @@ Things worth knowing before you rely on it:
   exactly), with no conflicts or errors. A Kobo Libra Colour connected through `calibre-connect.txt` and synced with
   no errors. Not yet tried by hand: the opposite direction (Linux to Android), ink drawn on the Kobo
   arriving on another reader, and two readers editing the same book while one is offline.
+
+## Anki flashcards
+
+The fork can be the Anki sync server for everyone with an account on the library. It runs Anki's own
+server (`python -m anki.syncserver`, from the `anki` package), so the collection on the library is
+exactly what AnkiWeb would hold, and every Anki client works with it unchanged. Install the package
+into the virtual environment (`pip install "anki>=26.11,<27"`, or the `anki` extra) and restart.
+
+Each user opens **Profile, Anki sync and backups**:
+
+- **Turn on and get a sync password.** The page shows the server address (`https://<library>/anki/`),
+  a user name and a password, once. Only a PBKDF2 hash is kept. In Anki: *Preferences, Syncing,
+  Self-hosted sync server*. In AnkiDroid: *Settings, Sync, Custom sync server*. Changing the password
+  signs every device out.
+- **Connect AnkiWeb.** The AnkiWeb password is sent to AnkiWeb once for a sign-in key, and is not
+  stored. The library then keeps a copy of the AnkiWeb collection up to date once a day, writes a
+  dated `.colpkg` (the last 14 are kept, downloadable from the page, openable with Anki's *File,
+  Import*), and does the same for the user's collection on the library itself. These copies only
+  ever download: nothing on AnkiWeb changes.
+- **Copy AnkiWeb collection here.** Replaces the user's collection on the library with the AnkiWeb
+  one (backing up what the library held first). Point each device at the library afterwards; Anki
+  asks once whether to download, and the answer is to download from the server.
+
+The server is a child process of Calibre-Web, started only when someone has a sync password and
+restarted when that changes. It listens on `127.0.0.1:27701` (`ANKI_SYNC_HOST`, `ANKI_SYNC_PORT`).
+Requests to `/anki/` are passed through by Calibre-Web itself, which is enough for everyday syncing;
+for large collections, route `/anki/` straight to the sync server in your web server instead
+(and allow large request bodies there). Its data lives in `anki/` beside `app.db`.
+
+Test status: run against Anki 26.11's own server and client library: a password hashed by the fork
+signs in, backups from AnkiWeb and from the library are written and re-synced, the copy to the
+library is downloaded whole by a fresh device (cards and media), and a download-only copy of a real
+AnkiWeb account (including AnkiWeb's move to another sync host) completes without changing it.
 
 ## Your library from anywhere, without exposing it
 
