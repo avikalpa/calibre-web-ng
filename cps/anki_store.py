@@ -3,8 +3,10 @@
 Anki's own sync server does the syncing (see anki_sync.py); this module keeps
 what it needs about each library user, apart from Calibre-Web's app.db:
 
-- the name and password hash the sync server checks (the password itself is
-  shown once and never stored);
+- the name and password hash the sync server is started with. Users sign in
+  with their library login, which anki_sync.py checks itself; the hash here is
+  of a random secret that nobody holds, so the sync server can only be reached
+  through that check, and it is replaced when the library password changes;
 - the AnkiWeb key used to back up the user's AnkiWeb collection (the AnkiWeb
   password is sent to AnkiWeb once and never stored);
 - when each copy was last backed up, and how that went.
@@ -57,11 +59,10 @@ def sync_name(user_name, taken=()):
     return name
 
 
-def new_password():
-    """A sync password that is easy to type on an e-reader: five groups of four
-    lowercase letters and digits, without the look-alikes."""
-    alphabet = 'abcdefghjkmnpqrstuvwxyz23456789'
-    return '-'.join(''.join(secrets.choice(alphabet) for _ in range(4)) for _ in range(5))
+def login_fingerprint(password_hash):
+    """Stands for the user's library password, so a change of password can be
+    noticed without keeping anything that would help to guess it."""
+    return hashlib.sha256('anki-login:{}'.format(password_hash or '').encode('utf-8')).hexdigest()[:16]
 
 
 class Store:
@@ -79,6 +80,9 @@ class Store:
                 ankiweb_hkey text,
                 ankiweb_endpoint text,
                 updated real not null)''')
+            cols = {r[1] for r in db.execute('pragma table_info(users)')}
+            if 'login_fp' not in cols:
+                db.execute('alter table users add column login_fp text')
             db.execute('''create table if not exists runs (
                 user_id integer not null,
                 source text not null,
@@ -126,14 +130,21 @@ class Store:
                        (user_id, sync_name(user_name, taken), time.time()))
         return self.get(user_id)
 
-    def set_password(self, user_id, user_name):
-        """A new sync password for the user: returns it (to show once)."""
-        self.ensure(user_id, user_name)
-        password = new_password()
+    def enable(self, user_id, user_name, fingerprint):
+        """Let the user sync with this server after they signed in with their
+        library login. Returns (row, changed): `changed` means the sync server
+        must be restarted to know the user, and devices signed in before must
+        sign in again."""
+        row = self.ensure(user_id, user_name)
+        if row['pw_hash'] and row['login_fp'] == fingerprint:
+            return row, False
         with closing(self._db()) as db, db:
-            db.execute('update users set pw_hash = ?, updated = ? where user_id = ?',
-                       (phc_hash(password), time.time(), user_id))
-        return password
+            db.execute('update users set pw_hash = ?, login_fp = ?, updated = ? where user_id = ?',
+                       (phc_hash(secrets.token_urlsafe(32), rounds=1000), fingerprint, time.time(), user_id))
+        return self.get(user_id), True
+
+    def host_key(self, row):
+        return server_hkey(row['name'], row['pw_hash'])
 
     def clear_password(self, user_id):
         with closing(self._db()) as db, db:

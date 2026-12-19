@@ -1,4 +1,6 @@
--- Calibre-Web NG provider for Ink Away. Tokens are scoped to one library user.
+-- Calibre-Web NG provider for Ink Away. The reader signs in with the library's
+-- own username and password and keeps only the device token the library hands
+-- back, scoped to that one user.
 local Common = require('ink/sync/providers/common')
 local Errors = require('ink/sync/errors')
 local Hash = require('ink/sync/hash')
@@ -47,6 +49,23 @@ function Calibre:request(method, endpoint, path, revision, bodyfile, sinkfile, e
         return nil, Errors.make(code, 'HTTP ' .. tostring(reply.code))
     end
     return reply
+end
+
+-- Trade the library username and password for a device token. Returns the
+-- token, or nil and an error; the password is not kept.
+function Calibre.login(server, username, password, label)
+    if not Calibre.validServer(server) then return nil, Errors.make('IA-S503', 'invalid HTTPS server') end
+    server = server:gsub('/+$', '')
+    local host = server:match('^https://([^/:]+)'):lower()
+    local body = Json.encode({ username = username, password = password, label = label or 'reader' })
+    local reply, err = Http.request({ url = server .. '/api/ink-sync/v1/login', method = 'POST',
+        headers = { ['Content-Type'] = 'application/json' }, hosts = { host }, body = body })
+    if not reply then return nil, err end
+    if reply.code == 401 then return nil, Errors.make('IA-S201', 'wrong username or password') end
+    if reply.code ~= 200 then return nil, Errors.make('IA-S303', 'HTTP ' .. tostring(reply.code)) end
+    local data = Json.decode(reply.body or '')
+    if type(data) ~= 'table' or type(data.token) ~= 'string' then return nil, Errors.make('IA-S304') end
+    return data.token
 end
 
 function Calibre:accountInfo()

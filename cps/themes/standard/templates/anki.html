@@ -8,28 +8,18 @@
   {% else %}
 
   <h4 class="mt-4">{{_('Sync with this library')}}</h4>
-  {% if password %}
-  <div class="alert alert-success">
-    <p class="mb-2">{{_('Your new sync password. It is shown only now; write it down or type it into Anki at once.')}}</p>
-    <p class="mb-0 fs-4"><code id="anki_password">{{ password }}</code></p>
-  </div>
-  {% endif %}
-  {% if row.pw_hash %}
+  <p>{{_('Sign in from Anki with your library username and password. There is no separate Anki account to make.')}}</p>
   <table class="table table-sm align-middle">
     <tr><th class="w-25">{{_('Server')}}</th><td><code>{{ address }}</code></td></tr>
-    <tr><th>{{_('Username')}}</th><td><code>{{ row.name }}</code></td></tr>
-    <tr><th>{{_('Status')}}</th><td>{% if running %}{{_('Running')}}{% else %}{{_('Not running')}}{% endif %}</td></tr>
+    <tr><th>{{_('Username')}}</th><td><code>{{ current_user.name }}</code></td></tr>
+    <tr><th>{{_('Password')}}</th><td>{{_('your library password')}}</td></tr>
+    <tr><th>{{_('Status')}}</th><td>{% if row.pw_hash %}{{_('Signed in')}}{% if not running %} ({{_('server not running')}}){% endif %}{% else %}{{_('No device signed in yet')}}{% endif %}</td></tr>
   </table>
-  <p class="small text-muted">{{_('In Anki: Preferences, Syncing, Self-hosted sync server: enter the server address, then sync and sign in with this username and password. In AnkiDroid: Settings, Sync, Custom sync server. In Ink Away: Flashcards, Sync, Anki server.')}}</p>
-  <form method="post" class="d-flex gap-2 flex-wrap">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button class="btn btn-outline-secondary" name="action" value="password">{{_('New sync password')}}</button>
-    <button class="btn btn-outline-danger" name="action" value="disable">{{_('Turn off')}}</button>
-  </form>
-  {% else %}
+  <p class="small text-muted">{{_('In Anki: Preferences, Syncing, Self-hosted sync server: enter the server address, then sync and sign in. In AnkiDroid: Settings, Sync, Custom sync server. In Ink Away: Flashcards, account menu, Sign in, Server. Changing your library password signs every device out.')}}</p>
+  {% if row.pw_hash %}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button class="btn btn-primary" name="action" value="password">{{_('Turn on and get a sync password')}}</button>
+    <button class="btn btn-outline-danger" name="action" value="signout">{{_('Sign out every device')}}</button>
   </form>
   {% endif %}
 
@@ -41,14 +31,12 @@
     <button class="btn btn-outline-secondary" name="action" value="backup">{{_('Back up now')}}</button>
     <button class="btn btn-outline-danger" name="action" value="ankiweb-off">{{_('Disconnect')}}</button>
   </form>
-  {% if row.pw_hash %}
   <form method="post" class="border rounded p-3 mb-3">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <p class="mb-2"><strong>{{_('Move to this library')}}</strong>: {{_('replace your collection on this library with the AnkiWeb one (what the library held is backed up first). Then point each device at this library and download from it when Anki asks.')}}</p>
     <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="confirm" value="yes" id="anki_confirm"><label class="form-check-label" for="anki_confirm">{{_('Replace my collection on this library')}}</label></div>
     <button class="btn btn-outline-primary" name="action" value="adopt">{{_('Copy AnkiWeb collection here')}}</button>
   </form>
-  {% endif %}
   {% else %}
   <form method="post" class="row g-2" autocomplete="off">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

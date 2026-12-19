@@ -34,7 +34,7 @@ def main():
     from .basic import basic
     from .opds import opds
     from .ink_sync import ink_sync
-    from .anki_sync import anki, proxy as anki_proxy, start as start_anki
+    from .anki_sync import anki, host_key as anki_host_key, proxy as anki_proxy, start as start_anki
     from . import csrf
     from .admin import admi
     from .gdrive import gdrive
@@ -76,6 +76,7 @@ def main():
     app.register_blueprint(ink_sync)
     if csrf:
         csrf.exempt(anki_proxy)   # (Anki clients post here; the page's own forms keep their token)
+        csrf.exempt(anki_host_key)
     app.register_blueprint(anki)
     app.register_blueprint(jinjia)
     app.register_blueprint(about)

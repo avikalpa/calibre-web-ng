@@ -97,6 +97,7 @@ ldap = [
 ]
 anki = [
     "anki>=26.11,<27",
+    "zstandard>=0.22; python_version < '3.14'",
 ]
 oauth = [
     "Flask-Dance>=2.0.0,<7.2.0",

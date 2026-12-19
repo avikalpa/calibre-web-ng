@@ -66,6 +66,19 @@ class InkSyncApiTests(unittest.TestCase):
         if token: headers['Authorization'] = 'Bearer ' + token
         return self.client.open('/api/ink-sync/v1/' + endpoint, method=method, headers=headers, **kwargs)
 
+    def test_library_login_hands_out_a_token_and_replaces_the_device_token(self):
+        reader = types.SimpleNamespace(id=3, name='Reader', is_active=True)
+        self.api.check_login = lambda u, p: reader if (u, p) == ('reader', 'library-pw') else None
+        post = lambda body: self.client.post('/api/ink-sync/v1/login', json=body)
+        self.assertEqual(post({'username': 'reader', 'password': 'nope'}).status_code, 401)
+        self.assertEqual(post({'username': 'reader'}).status_code, 400)
+        first = post({'username': 'reader', 'password': 'library-pw', 'label': 'kobo'}).get_json()['token']
+        self.assertEqual(self.request('GET', 'account', first).get_json()['name'], 'Reader')
+        second = post({'username': 'reader', 'password': 'library-pw', 'label': 'kobo'}).get_json()['token']
+        self.assertEqual(self.request('GET', 'files', first).status_code, 401)
+        self.assertEqual(self.request('GET', 'files', second).status_code, 200)
+        self.assertEqual(self.request('GET', 'files', self.token).status_code, 200)   # (other devices stay)
+
     def test_authentication_and_user_isolation(self):
         self.assertEqual(self.request('GET', 'files').status_code, 401)
         self.assertEqual(self.request('GET', 'files', self.guest).status_code, 401)

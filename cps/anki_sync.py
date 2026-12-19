@@ -4,8 +4,11 @@ The library runs Anki's own sync server (from the `anki` Python package, the
 same code AnkiWeb's protocol is defined by), so Anki desktop, AnkiDroid and
 KOReader's Ink Away can use the library instead of, or as well as, AnkiWeb:
 
-- Each user turns it on from their profile ("Anki"), and gets a sync password
-  to type into Anki's "self-hosted sync server" setting. Only a hash is kept.
+- Users sign in from Anki with their library username and password; there is
+  no separate Anki account. The sign-in request is answered here, against the
+  library's own login (LDAP included), and the sync server behind it only ever
+  sees a secret the library made for that user (see anki_store.py). Changing the
+  library password signs every device out of Anki sync.
 - The server is a child process of Calibre-Web, restarted when users change.
   It listens on 127.0.0.1:27701 (ANKI_SYNC_HOST / ANKI_SYNC_PORT); clients
   reach it at https://<library>/anki/, through the proxy below or through a
@@ -27,8 +30,9 @@ from pathlib import Path
 from flask import Blueprint, Response, abort, flash, redirect, request, send_file, url_for
 from flask_babel import gettext as _
 
-from . import logger, ub
-from .anki_store import Store
+from . import limiter, logger, ub
+from .library_login import check_login
+from .anki_store import Store, login_fingerprint
 from .cw_login import current_user
 from .render_template import render_title_template
 from .usermanagement import user_login_required
@@ -137,6 +141,7 @@ class Server:
         last_backup = 0
         while True:
             try:
+                self._check_logins()
                 with self.lock:
                     self._ensure()
                 if time.time() - last_backup > BACKUP_EVERY:
@@ -145,6 +150,23 @@ class Server:
             except Exception as err:   # never let the thread die
                 log.error('Anki sync: %s', err)
             time.sleep(30)
+
+    def _check_logins(self):
+        """Sign out of Anki sync whoever was deleted from the library or has a
+        new library password since they signed in."""
+        import sqlite3
+        if not ub.app_DB_path:
+            return
+        db = sqlite3.connect('file:{}?mode=ro'.format(ub.app_DB_path), uri=True, timeout=10)
+        try:
+            logins = {uid: login_fingerprint(pw) for uid, pw in db.execute('select id, password from user')}
+        finally:
+            db.close()
+        s = Store(self.root)
+        for row in s.all():
+            if row['pw_hash'] and logins.get(row['user_id']) != row['login_fp']:
+                s.clear_password(row['user_id'])
+                log.info('Anki sync: signed out library user %s (login changed)', row['user_id'])
 
     def _backup_all(self):
         cmd = [sys.executable, '-m', 'cps.anki_worker', 'backup-all', '--root', str(self.root)]
@@ -164,9 +186,68 @@ def start():
     server.start(Path(ub.app_DB_path).parent / 'anki')
 
 
+# --- signing in with the library login ---------------------------------------
+# Anki's sign-in is one request, sync/hostKey: the client sends {"u": name,
+# "p": password}, zstd-compressed, with an `anki-sync` header naming the
+# protocol version, and gets back {"key": ...} the same way. Every later request
+# carries only that key, so answering this one here is all it takes.
+
+def _zstd():
+    try:
+        from compression import zstd   # Python 3.14+
+        return zstd.decompress, zstd.compress
+    except ImportError:
+        import zstandard
+        return (lambda b: zstandard.ZstdDecompressor().decompressobj().decompress(b),
+                lambda b: zstandard.ZstdCompressor().compress(b))
+
+
+def _wait_for_server(seconds=20):
+    import socket
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            socket.create_connection((HOST, PORT), 0.5).close()
+            return True
+        except OSError:
+            time.sleep(0.2)
+    return False
+
+
+def host_key():
+    try:
+        header = json.loads(request.headers.get('anki-sync') or '')
+        version = int(header.get('v', 0))
+        decompress, compress = _zstd()
+        body = json.loads(decompress(request.get_data()))
+        username, password = body.get('u'), body.get('p')
+    except Exception:
+        return Response('Bad Request', status=400)
+    user = check_login(username, password)
+    if not user:
+        log.warning('Anki sign-in failed for "%s" from %s', username, request.remote_addr)
+        return Response('Forbidden', status=403)
+    s = store()
+    row, changed = s.enable(user.id, user.name, login_fingerprint(user.password))
+    if changed or not server.running():
+        server.restart()
+        if not _wait_for_server():
+            return Response('Service Unavailable', status=503)
+    data = json.dumps({'key': s.host_key(row)}).encode('utf-8')
+    if version >= 11:
+        return Response(compress(data), headers={'anki-original-size': str(len(data))})
+    return Response(data)
+
+
+anki.add_url_rule('/anki/sync/hostKey', 'host_key', host_key, methods=['POST'])
+if limiter:
+    limiter.limit('10/minute', key_func=lambda: request.remote_addr or '')(host_key)
+
+
 # --- the proxy -----------------------------------------------------------------
 # Anki clients address the server as https://<library>/anki/ and post to
-# sync/... and msync/... below it. These pass through unchanged.
+# sync/... and msync/... below it. Everything but the sign-in passes through
+# unchanged.
 
 HOP = {'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailers',
        'transfer-encoding', 'upgrade', 'host', 'content-length'}
@@ -176,6 +257,8 @@ HOP = {'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 
 def proxy(kind, rest):
     import requests
     if not server.running():
+        if not store().server_users():   # (nobody is signed in, so no key is good)
+            return Response('Forbidden', status=403)
         abort(503)
     url = 'http://127.0.0.1:{}/{}/{}'.format(PORT, kind, rest)
     headers = {k: v for k, v in request.headers.items() if k.lower() not in HOP}
@@ -192,12 +275,12 @@ def proxy(kind, rest):
 
 # --- the page ------------------------------------------------------------------
 
-def _page(password=None):
+def _page():
     s = store()
     row = s.get(current_user.id) or {}
     return render_title_template('anki.html', title=_('Anki'), page='anki', row=row,
                                  runs=s.runs(current_user.id), backups=s.backups(current_user.id),
-                                 password=password, running=server.running(), available=available(),
+                                 running=server.running(), available=available(),
                                  address=url_for('anki.page', _external=True).rsplit('/me/anki', 1)[0] + '/anki/')
 
 
@@ -215,14 +298,11 @@ def act():
     s = store()
     uid, name = current_user.id, current_user.name
     what = request.form.get('action')
-    if what == 'password':
-        password = s.set_password(uid, name)
-        server.restart()
-        return _page(password=password)
-    if what == 'disable':
+    if what == 'signout':
         s.clear_password(uid)
         server.restart()
-        flash(_('Syncing with this library is off. Your collection on it is kept.'), category='success')
+        flash(_('Every device is signed out of Anki sync. Your collection on this library is kept; '
+                'sign in again from Anki to carry on.'), category='success')
     elif what == 'ankiweb':
         email = request.form.get('email', '').strip()
         pw = request.form.get('ankiweb_password', '')
@@ -253,6 +333,10 @@ def act():
         if request.form.get('confirm') != 'yes':
             flash(_('Tick the box to confirm.'), category='error')
         else:
+            _, changed = s.enable(uid, name, login_fingerprint(current_user.password))
+            if changed or not server.running():
+                server.restart()
+                _wait_for_server()
             out = _worker('adopt', '--user', str(uid), timeout=3600)
             if out.get('ok'):
                 flash(_('Your AnkiWeb collection (%(n)s cards) is now on this library. On each device, '

@@ -35,14 +35,23 @@ class AnkiStoreTests(unittest.TestCase):
         self.assertEqual(again, unb64(digest))
         self.assertNotEqual(h, storemod.phc_hash('correct horse'))   # fresh salt each time
 
-    def test_passwords_are_shown_not_stored(self):
-        password = self.store.set_password(3, 'Reader One')
-        row = self.store.get(3)
-        self.assertNotIn(password, repr(row))
-        self.assertNotIn(password.encode(), (Path(self.tmp.name) / 'anki/anki.sqlite3').read_bytes())
+    def test_library_login_enables_and_a_new_password_replaces_the_secret(self):
+        row, changed = self.store.enable(3, 'Reader One', storemod.login_fingerprint('hash-1'))
+        self.assertTrue(changed)
         self.assertEqual(self.store.server_users(), [(row['name'], row['pw_hash'])])
+        again, changed = self.store.enable(3, 'Reader One', storemod.login_fingerprint('hash-1'))
+        self.assertFalse(changed)
+        self.assertEqual(self.store.host_key(again), self.store.host_key(row))
+        moved, changed = self.store.enable(3, 'Reader One', storemod.login_fingerprint('hash-2'))
+        self.assertTrue(changed)
+        self.assertNotEqual(self.store.host_key(moved), self.store.host_key(row))
         self.store.clear_password(3)
         self.assertEqual(self.store.server_users(), [])
+
+    def test_fingerprint_hides_the_password_hash(self):
+        fp = storemod.login_fingerprint('scrypt:32768:8:1$salt$abcdef')
+        self.assertEqual(len(fp), 16)
+        self.assertNotIn('abcdef', fp)
 
     def test_sync_names_are_folder_safe_and_unique(self):
         a = self.store.ensure(1, 'Ana María')['name']
@@ -53,7 +62,7 @@ class AnkiStoreTests(unittest.TestCase):
         self.assertTrue(all(ch.isalnum() or ch in '._-' for ch in c) and not c.startswith('.'))
 
     def test_files_are_private(self):
-        self.store.set_password(1, 'x')
+        self.store.enable(1, 'x', 'fp')
         self.assertEqual(os.stat(Path(self.tmp.name) / 'anki').st_mode & 0o777, 0o700)
         self.assertEqual(os.stat(Path(self.tmp.name) / 'anki/anki.sqlite3').st_mode & 0o777, 0o600)
 
@@ -74,15 +83,15 @@ def free_port():
 
 @unittest.skipUnless(importlib.util.find_spec('anki'), 'the anki package is not installed')
 class AnkiServerAcceptsOurHashes(unittest.TestCase):
-    """Anki's own sync server, started the way anki_sync.py starts it, signs in
-    a user whose password only this module has hashed, and gives the key
-    server_hkey() predicts."""
+    """Anki's own sync server, started the way anki_sync.py starts it, accepts
+    the key host_key() hands out for a user it only knows by a hashed secret,
+    and refuses a made-up one."""
 
     def test_sign_in(self):
         from anki.collection import Collection
         with tempfile.TemporaryDirectory() as tmp:
             store = storemod.Store(Path(tmp) / 'anki')
-            password = store.set_password(1, 'reader')
+            row, _ = store.enable(1, 'reader', 'fp')
             (name, pw_hash), = store.server_users()
             port = free_port()
             env = dict(os.environ, SYNC_BASE=str(Path(tmp) / 'server'), SYNC_HOST='127.0.0.1',
@@ -99,10 +108,11 @@ class AnkiServerAcceptsOurHashes(unittest.TestCase):
                 col = Collection(str(Path(tmp) / 'client.anki2'))
                 try:
                     endpoint = 'http://127.0.0.1:{}/'.format(port)
-                    auth = col.sync_login(name, password, endpoint)
-                    self.assertEqual(auth.hkey, storemod.server_hkey(name, pw_hash))
+                    from anki.sync import SyncAuth
+                    status = col.sync_collection(SyncAuth(hkey=store.host_key(row), endpoint=endpoint), False)
+                    self.assertIsNotNone(status)
                     with self.assertRaises(Exception):
-                        col.sync_login(name, password + 'x', endpoint)
+                        col.sync_collection(SyncAuth(hkey='0' * 40, endpoint=endpoint), False)
                 finally:
                     col.close()
             finally:

@@ -15,8 +15,16 @@ the server certificate. Make sure your normal private backups cover the new
 The included updater accepts `--optional-database` for a file that does not yet
 exist. Tokens grant access to that user's synced ink and must be kept private.
 
-As the application service account, create a token for an existing non-guest
-Calibre-Web user, writing it to a new private file:
+A reader signs in with the library's own username and password; there is no
+second account to make. Ink Away sends them once to `/api/ink-sync/v1/login`,
+which checks them by the same rules as the sign-in page (LDAP included, never
+Guest) and answers with a token for that reader. Only the token is kept on the
+reader. Signing in again from the same kind of device replaces its old token;
+other readers stay signed in.
+
+A token can also be made without the password, for a reader you set up for
+someone else. As the application service account, create one for an existing
+non-guest Calibre-Web user, writing it to a new private file:
 
 ```sh
 python scripts/ink-sync-token.py \
@@ -34,7 +42,7 @@ the address and the token. Copy it (USB, or any private route) into the reader's
 inside `inkaway-sync/` (on a Kobo `.adds/koreader/inkaway-sync/`, on Android `koreader/inkaway-sync/`),
 then open Ink Away, Cloud sync, **Connect Calibre-Web NG**. It reads the file, connects, and deletes
 it; if anything is wrong it keeps the file and shows an error. Without the file, the screen asks for
-the address and token as before. Create a
+the address, the username and the password. Create a
 different token for each reader, with a distinct label.
 
 Tokens can be inspected and revoked without holding them, which is what you need
@@ -61,7 +69,7 @@ python integrations/ink-away/install.py /path/to/ink-away.koplugin \
 ```
 
 Restart KOReader, open Ink Away → Cloud sync → Connect Calibre-Web NG, enter
-your HTTPS library address and that reader's token. Under **What to sync**, turn
+your HTTPS library address, then your library username and password. Under **What to sync**, turn
 on **ink on book pages** on each reader; Ink Away leaves it off by default. Under
 **Sync automatically**, leave **Get the latest when opening one** off unless you want it: Ink Away
 keeps it off by default so that opening a book never waits for the network, and the default of

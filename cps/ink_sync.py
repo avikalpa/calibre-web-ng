@@ -67,6 +67,29 @@ def quota(_):
     return jsonify(error='quota_exceeded'), 413
 
 
+def check_login(username, password):
+    from .library_login import check_login as check
+    return check(username, password)
+
+
+@ink_sync.route('/login', methods=['POST'])
+def login():
+    """Sign a reader in with the library username and password; answers with
+    the token it then uses. Signing in again under the same device label
+    replaces that device's old token."""
+    body = request.get_json(silent=True) or {}
+    username, password = body.get('username'), body.get('password')
+    label = str(body.get('label') or 'reader').strip()[:80] or 'reader'
+    if not isinstance(username, str) or not isinstance(password, str):
+        return jsonify(error='invalid_request'), 400
+    user = check_login(username, password)
+    if not user or not getattr(user, 'is_active', True):
+        return jsonify(error='invalid_login'), 401
+    db = store()
+    db.revoke_label(label, user.id)
+    return jsonify(token=db.add_token(user.id, label), name=user.name)
+
+
 @ink_sync.route('/account')
 @authenticated
 def account():
@@ -124,3 +147,11 @@ def restore():
     if not revision or len(revision) > 64:
         abort(400)
     return jsonify(g.ink_store.restore(g.ink_user.id, request_path(), revision))
+
+
+try:
+    from . import limiter
+except ImportError:   # (tests load this module on its own)
+    limiter = None
+if limiter:
+    limiter.limit('10/minute', key_func=lambda: request.remote_addr or '')(login)
