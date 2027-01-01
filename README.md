@@ -12,7 +12,7 @@ server that holds the books, so calibre plus this one service is the whole stack
 
 ## What's different here
 
-- **Handwriting sync, built in.** With the [Ink Away](https://github.com/EmirErtorer/ink-away.koplugin)
+- **Handwriting sync, built in.** With the [Ink Away](https://github.com/avikalpa/ink-away.koplugin)
   KOReader plugin, notebooks, per-book notes and ink on book pages sync between Kobo, Android and
   Linux readers through a private SQLite database beside `app.db`. No separate sync service, no
   cloud account. See [Handwriting across your readers](#handwriting-across-your-readers).
@@ -98,7 +98,7 @@ or the key is restricted to another API, and `429` means the day's quota is used
 
 ## Handwriting across your readers
 
-[Ink Away](https://github.com/EmirErtorer/ink-away.koplugin) is a KOReader plugin for handwriting.
+[Ink Away](https://github.com/avikalpa/ink-away.koplugin) is a KOReader plugin for handwriting.
 It has three kinds of content, and the fork can sync each of them between any readers that run
 KOReader with the plugin (Android, Linux desktop or laptop, and Kobo):
 
@@ -108,7 +108,7 @@ KOReader with the plugin (Android, Linux desktop or laptop, and Kobo):
 - **Ink on book pages.** What you write on the pages of an EPUB or PDF, anchored to the text.
   Off by default in Ink Away: turn on **Ink on book pages** under *What to sync*, on every reader.
 
-Setup is one revocable token per reader; see the [integration guide](integrations/ink-away/README.md).
+Setup is one revocable token per reader; see the [handwriting guide](docs/handwriting-sync.md).
 Things worth knowing before you rely on it:
 
 - Books are matched between readers by file checksum, so every reader needs the **same book file**.
@@ -122,8 +122,9 @@ Things worth knowing before you rely on it:
   sent; open it on another reader and the newer ink is fetched.
 - KOReader's own highlights and reading position are not part of this; they need KOReader's
   separate progress sync.
-- Patch status: the provider patch targets Ink Away 4.7.0 exactly and refuses anything else.
-- Test status: the server, the plugin patch and the sync engine are covered by automated tests.
+- The plugin has to be [this copy of Ink Away](https://github.com/avikalpa/ink-away.koplugin); the original cannot
+  talk to this library.
+- Test status: the server and the sync engine are covered by automated tests.
   By hand, ink drawn on an Android phone was synced through a live server and appeared on a Linux
   desktop reader for both an EPUB (where it follows its text, as above) and a PDF (where it landed
   exactly), with no conflicts or errors. A Kobo Libra Colour connected through `calibre-connect.txt` and synced with
@@ -205,11 +206,8 @@ Two requirements to know about:
 
 Phones and laptops are straightforward: install the Tailscale app and sign in. Always-on VPNs can
 cost battery, especially on Android, so many people turn it on only when away from home. An
-e-reader is harder. For a Kobo, [kobo-private-stack](https://github.com/avikalpa/kobo-private-stack)
-keeps Tailscale off at home (it recognises home by the Wi-Fi name) and stops it when the Wi-Fi
-goes; on a Libra Colour, a start from its menu reached this library over the tunnel from a phone
-hotspot. The
-[Kobo agent skill](https://github.com/avikalpa/kobo-agent-skill) walks through the whole setup.
+e-reader is harder: on a Kobo it should be off at home and stop when the Wi-Fi goes. The
+[Kobo agent skill](https://github.com/avikalpa/kobo-agent-skill) has tested instructions for that.
 
 ## Scope and provenance
 

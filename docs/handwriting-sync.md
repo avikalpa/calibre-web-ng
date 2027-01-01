@@ -1,11 +1,11 @@
-# Ink Away sync
+# Handwriting sync
 
-Handwriting on an e-reader is only safe once it exists somewhere else, and Ink Away's own sync
-options are Dropbox, Google Drive and OneDrive. This integration lets Ink Away 4.7.0 synchronize through a Calibre-Web NG
-installation. It uses a separate SQLite database in the Calibre-Web application
-configuration directory; it does not write to calibre's `metadata.db` or turn
-OPDS itself into a sync service. Each reader receives its own revocable token,
-and each Calibre-Web user's files are isolated.
+Ink Away is a KOReader plugin for writing on books and in notebooks. This library can keep that handwriting and
+pass it between your readers. This page is about the server's side: what it stores, how readers sign in, and how
+to get an older version back.
+
+The handwriting lives in its own database, `ink-sync/ink-sync.sqlite3`, beside `app.db`; calibre's `metadata.db`
+is not touched. Each reader has its own token, which you can revoke, and each user's files are kept apart.
 
 ## Server
 
@@ -59,32 +59,13 @@ no longer need them, and do not put tokens in a repository, email or logs.
 
 ## Reader
 
-Install the official [Ink Away 4.7.0 release](https://github.com/EmirErtorer/ink-away.koplugin/releases/tag/v4.7.0)
-and close KOReader. Apply this integration from a machine with Python 3 and
-`patch`, selecting a new backup directory outside the plugin folder:
+Install [Ink Away](https://github.com/avikalpa/ink-away.koplugin/releases/latest), the copy that knows how to
+talk to this library. (The original Ink Away does not.) It updates itself afterwards, under Settings, Updates.
 
-```sh
-python integrations/ink-away/install.py /path/to/ink-away.koplugin \
-  --backup-dir /private/path/ink-away-before-calibre
-```
-
-Restart KOReader, open Ink Away → Cloud sync → Connect Calibre-Web NG, enter
-your HTTPS library address, then your library username and password. Under **What to sync**, turn
-on **ink on book pages** on each reader; Ink Away leaves it off by default. Under
-**Sync automatically**, leave **Get the latest when opening one** off unless you want it: Ink Away
-keeps it off by default so that opening a book never waits for the network, and the default of
-syncing after closing a book that changed costs nothing while Wi-Fi is off.
-Notebooks and book notes have their own switches. Put the same book file on
-both readers and use **Sync now** before and after changing devices.
-
-To move a reader from an earlier version of this patch, restore the four original files from the
-backup directory the installer made (and delete `ink/sync/providers/calibre.lua`), then run the installer
-again; it refuses to patch anything that is not the original 4.7.0 release. Tests for the provider and
-for the connect file run in KOReader's own LuaJIT: `test-calibre.lua` and `test-connect-file.lua`.
-
-This patch is tied to Ink Away 4.7.0. An Ink Away update may replace it; check
-compatibility before updating and do not apply it blindly to another release.
-The original plugin is MIT licensed; its licence is included here.
+Restart KOReader, open Ink Away, Cloud sync, **Connect Calibre-Web NG**, and enter your library's HTTPS address,
+username and password. Under **What to sync**, turn on **ink on book pages** on each reader; it is off at first.
+Put the same book file on every reader: a book is recognised by its contents, so it can have another name or
+be in another folder.
 
 ## What syncs
 
