@@ -108,7 +108,7 @@ KOReader with the plugin (Android, Linux desktop or laptop, and Kobo):
 - **Ink on book pages.** What you write on the pages of an EPUB or PDF, anchored to the text.
   Off by default in Ink Away: turn on **Ink on book pages** under *What to sync*, on every reader.
 
-Setup is one revocable token per reader; see the [handwriting guide](docs/handwriting-sync.md).
+Setup is one revocable token per reader; see the [handwriting guide](docs/ink-sync.md).
 Things worth knowing before you rely on it:
 
 - Books are matched between readers by file checksum, so every reader needs the **same book file**.
