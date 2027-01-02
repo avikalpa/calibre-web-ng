@@ -1,228 +1,61 @@
 # Calibre-Web NG
 
-**Your books and your handwriting, served from one private library.**
-
-[Calibre-Web](https://github.com/janeczku/calibre-web) is workhorse software for serving a calibre
-library, and it looks like an admin panel. It drops a book from a shelf you curated by hand the
-moment you archive it, and it stops at books: the notes you write on an e-reader go to somebody
-else's cloud, or nowhere. This is my fork. It syncs handwriting from KOReader through the same
-server that holds the books, so calibre plus this one service is the whole stack.
+You keep your ebooks in calibre, run [Calibre-Web](https://github.com/janeczku/calibre-web) to serve them from a home server, and watch the rest of your reading drift elsewhere: e-reader handwriting goes to someone else's cloud, flashcards sit on another service, and archiving a book drops it from the shelf you curated by hand. This fork keeps the books, your handwriting and word lookups, and your flashcards behind one private login.
 
 ![A library of public-domain books in Calibre-Web NG](docs/screenshots/library.png)
 
-## What's different here
+## Who this is for
 
-- **Handwriting sync, built in.** With the [Ink Away](https://github.com/avikalpa/ink-away.koplugin)
-  KOReader plugin, notebooks, per-book notes and ink on book pages sync between Kobo, Android and
-  Linux readers through a private SQLite database beside `app.db`. No separate sync service, no
-  cloud account. See [Handwriting across your readers](#handwriting-across-your-readers).
-- **Pair a reader by dropping a file.** One command writes `calibre-connect.txt`; copy it to the
-  reader, tap Connect, and the plugin signs in and deletes the file. Nobody types a 43-character
-  token on e-ink. Each reader has its own token, and you can list and revoke one without holding it,
-  which matters when a reader is lost.
-- **History that cannot end sync.** Each file keeps its current version and a bounded history (the
-  newest ten older revisions under thirty days old, at least three). When the per-user limit is
-  reached, old history is pruned first; a write is refused only if the live files alone do not fit.
-- **Your Anki server, and a backup of AnkiWeb.** The library can run Anki's own sync server, so Anki
-  desktop, AnkiDroid and KOReader sync flashcards with it instead of (or as well as) AnkiWeb, and it
-  keeps a daily, download-only copy of each user's AnkiWeb collection. See
-  [Anki flashcards](#anki-flashcards).
-- **A calmer interface.** A revised theme, typography and library layout instead of the admin-panel
-  look.
-- **Archived books stay on their shelves.** A book you explicitly placed on a shelf stays there
-  after you archive it.
-- **Metadata search that says what went wrong.** Open Library results come with the work's cover, first
-  publication year and description, without passing off an arbitrary edition's ISBN or publisher as
-  yours. When a source fails, the page names it. Google Books needs a free key: see
-  [Covers and metadata from Google Books](#covers-and-metadata-from-google-books).
-- **Uploads never overwrite a format.** Uploading a format the book already has is refused instead
-  of silently replacing the file.
-- **Updates that stop before touching your database.** The [example updater](scripts/README.md)
-  stages a release, runs the tests before stopping the service, takes verified SQLite backups
-  (the ink database included), switches back if the new release does not answer, and holds any update
-  that touches schema or migration code for a person to review.
+Use this if you keep ebooks in calibre, run or plan to run a small home server, and want a calmer web interface or read on KOReader (an open-source e-reader app) with a pen. Stay on plain [Calibre-Web](https://github.com/janeczku/calibre-web) if you only serve books or rely on upstream PyPI packages and container images: those install upstream, not this fork.
+
+## What you get
+
+- **Handwriting and lookups beside your books.** With [Ink Away](https://github.com/avikalpa/ink-away.koplugin) (a KOReader plugin for writing with a pen), notebooks, per-book notes, and ink on EPUB or PDF pages sync between Kobo, Android, and Linux readers through a private SQLite database beside `app.db` (Calibre-Web's application database). Dictionary lookups and Vocabulary Builder words also sync since Ink Away 4.9.0-anki.1. Older versions are kept so a bad sync can be undone: [what is stored, and for how long](docs/ink-sync.md).
+- **Anki server and AnkiWeb backup.** Installing the `anki` extra runs Anki's own flashcard sync server at `https://<library>/anki/` using your library username and password, with no separate account. Each user can also keep daily, download-only `.colpkg` backups (the last 14 are kept) of both AnkiWeb (Anki's cloud service) and the library collection without modifying AnkiWeb; see [docs/anki.md](docs/anki.md).
+- **A calmer interface.** A revised theme, typography and library layout instead of the admin-panel look.
+- **Shelves and files stay as you left them.** An archived book keeps its place on a shelf you put it on, and an
+  upload never silently replaces a format the book already has.
+- **Metadata search that says what went wrong.** Open Library results come with the work's cover, first publication
+  year and description, without guessing an edition's ISBN or publisher, and a source that fails is named. Google
+  Books needs [a free key of your own](docs/google-books.md).
+- **Updates that stop before touching your database.** The [example updater](scripts/README.md) runs the tests and
+  takes verified SQLite backups before it switches releases, and holds schema changes for a person to review.
+
+Away from home, the library can stay off the public internet: [a mesh VPN](docs/remote-access.md) such as
+[Tailscale](https://tailscale.com) lets only your own devices reach it.
 
 ## Start using it
 
-Calibre-Web's own documentation covers prerequisites and configuration:
+Back up both your calibre library and `app.db` before pointing this fork at an existing installation. Clone the repository and follow the upstream [manual installation guide](https://github.com/janeczku/calibre-web/wiki/Manual-installation):
 
-- [Installation (pip, manual, Docker)](https://github.com/janeczku/calibre-web#installation)
-- [Wiki](https://github.com/janeczku/calibre-web/wiki) for Google Drive, LDAP/OAuth, Kobo sync, and
-  troubleshooting
-
-The upstream PyPI package and container images install upstream Calibre-Web, not this fork. To run
-the fork, clone it and follow the upstream
-[manual installation guide](https://github.com/janeczku/calibre-web/wiki/Manual-installation) for
-the checkout:
-
-```
+```sh
 git clone https://github.com/avikalpa/calibre-web-ng.git
 cd calibre-web-ng
 ```
 
-It uses your calibre library and Calibre-Web's application database. **Back up both before
-pointing it at an existing installation.** For unattended updates of an existing Linux
-installation, see the [updater and systemd examples](scripts/README.md).
+Calibre-Web's [installation notes](https://github.com/janeczku/calibre-web#installation) and [wiki](https://github.com/janeczku/calibre-web/wiki) cover prerequisites, Google Drive, LDAP/OAuth, Kobo sync, and troubleshooting; for unattended Linux updates, see the [updater and systemd examples](scripts/README.md).
 
-## Covers and metadata from Google Books
+## Connect a reader
 
-If Google Books never finds anything, the cause is usually the missing key. Requests without one
-share a single daily quota with every other server that has none, and it is normally spent: Google
-answers `429 Quota exceeded` whatever you search for. A key of your own is free and has its own daily
-quota.
+1. Install [this copy of Ink Away](https://github.com/avikalpa/ink-away.koplugin) on your KOReader device; the original plugin cannot talk to this library.
+2. Point it at your library over HTTPS and sign in with your library username and password; the server issues one revocable token per reader behind the scenes, so a lost one can be shut out alone. As a shortcut when typing on e-ink is painful, you can generate `calibre-connect.txt`, copy it to the reader, and tap Connect; the plugin signs in and deletes the file.
+3. Turn on **Ink on book pages** under *What to sync* on each reader if you want page annotations synced alongside notebooks, book notes, dictionary lookups, and Vocabulary Builder words; see [docs/ink-sync.md](docs/ink-sync.md).
 
-1. In the Google Cloud console, pick or create a project and
-   [enable the Books API](https://console.cloud.google.com/apis/library/books.googleapis.com).
-2. Under **APIs & Services > Credentials**, choose **Create credentials > API key**. Restrict the key
-   to the Books API, so a leaked key is good for nothing else.
-3. Give it to Calibre-Web NG in one of these ways. The first one set wins:
+## What has been tested
 
-| where | how | takes effect |
-|---|---|---|
-| Admin page | **Admin > Edit Basic Configuration > Feature Configuration > Google Books API Key** | on save |
-| Environment | `GOOGLE_BOOKS_API_KEY=your-key` | on restart |
-| File | `GOOGLE_BOOKS_API_KEY_FILE=/path/to/file`, the file holding only the key | at the next search |
+- **Automated tests:** The ink server and sync engine pass automated tests, and the Anki integration passes tests against Anki 26.11's own server and Python and Rust clients (library sign-in, wrong-password rejection, password changes revoking old keys, full and media syncs, and download-only copies of a real AnkiWeb account without changing it).
+- **By hand on a live library:** Ink drawn on an Android phone synced to a Linux desktop reader for an EPUB (following nearby text) and a PDF (fixed in place) with no errors; a Kobo Libra Colour connected via `calibre-connect.txt` and synced without errors; and on 2 January 2027, dictionary lookups passed between a laptop, an Android phone, and a Kobo Libra Colour.
+- **Not yet tested by hand:** Syncing ink from Linux to Android, ink drawn on the Kobo arriving on another reader, and two readers editing the same book while one is offline.
 
-The admin page stores the key in `app.db`, and therefore in its backups. The other two keep it out of
-the database. With systemd, put the variable in a file only root can read and add this to the service:
+## Sibling repositories
 
-```ini
-[Service]
-EnvironmentFile=/etc/calibre-web-ng.env
-```
+- [ink-away.koplugin](https://github.com/avikalpa/ink-away.koplugin) is the reader side: the KOReader plugin that captures and syncs handwriting, lookups, and Vocabulary Builder words with this library.
+- [kobo-agent-skill](https://github.com/avikalpa/kobo-agent-skill) sets up a Kobo for you, including tested instructions for keeping Tailscale off at home and stopping it when Wi-Fi drops.
 
-The file variant suits Docker and systemd secrets. The key is sent in a request header, so it does not
-appear in the log when a search fails. If Google Books is still listed under "Not searched" once a key
-is set, the log has Google's answer: `403` usually means the Books API is not enabled in that project
-or the key is restricted to another API, and `429` means the day's quota is used up.
+## Provenance
 
-## Handwriting across your readers
+Forked from Calibre-Web commit `336f41824cf8b94f791254f68ca33683c0993f8e`, and separate from [Calibre-Web NextGen](https://github.com/new-usemame/Calibre-Web-NextGen). I maintain this for my own library; issues and pull requests are welcome, though I may be slow, and changes that belong upstream are better sent upstream.
 
-[Ink Away](https://github.com/avikalpa/ink-away.koplugin) is a KOReader plugin for handwriting.
-It has three kinds of content, and the fork can sync each of them between any readers that run
-KOReader with the plugin (Android, Linux desktop or laptop, and Kobo):
+## Licence
 
-- **Notebooks and drawings.** Multi-page notebooks (lined, grid, dotted or planner paper) and
-  single-canvas drawings, kept in Ink Away's own library. Synced by default.
-- **Book notes.** A notebook kept for each book you read. Synced by default.
-- **Ink on book pages.** What you write on the pages of an EPUB or PDF, anchored to the text.
-  Off by default in Ink Away: turn on **Ink on book pages** under *What to sync*, on every reader.
-
-Setup is one revocable token per reader; see the [handwriting guide](docs/ink-sync.md).
-Things worth knowing before you rely on it:
-
-- Books are matched between readers by file checksum, so every reader needs the **same book file**.
-- **PDF ink lands where you drew it; EPUB ink follows its text.** A PDF has fixed pages, so ink keeps
-  its place on the page. In a reflowable EPUB, ink is stored as a position relative to a nearby word,
-  so on a reader with a different screen, font size or margins the stroke moves with that word and can
-  look offset, and it moves again when you resize the window. The synced data is identical; only the
-  layout differs. Draw close to the text you mean to mark, and use PDF where exact placement matters.
-- A book's ink is held back while that book is **open** on a reader, so a sync you start in the
-  middle of reading uploads everything except that book. Close the book (or leave it) and the ink is
-  sent; open it on another reader and the newer ink is fetched.
-- KOReader's own highlights and reading position are not part of this; they need KOReader's
-  separate progress sync.
-- The plugin has to be [this copy of Ink Away](https://github.com/avikalpa/ink-away.koplugin); the original cannot
-  talk to this library.
-- Test status: the server and the sync engine are covered by automated tests.
-  By hand, ink drawn on an Android phone was synced through a live server and appeared on a Linux
-  desktop reader for both an EPUB (where it follows its text, as above) and a PDF (where it landed
-  exactly), with no conflicts or errors. A Kobo Libra Colour connected through `calibre-connect.txt` and synced with
-  no errors. Not yet tried by hand: the opposite direction (Linux to Android), ink drawn on the Kobo
-  arriving on another reader, and two readers editing the same book while one is offline.
-
-## Anki flashcards
-
-The fork can be the Anki sync server for everyone with an account on the library. It runs Anki's own
-server (`python -m anki.syncserver`, from the `anki` package), so the collection on the library is
-exactly what AnkiWeb would hold, and every Anki client works with it unchanged. Install the package
-into the virtual environment (`pip install "anki>=26.11,<27"`, or the `anki` extra) and restart.
-
-There is no separate Anki account. Sign in from any Anki client with the library username and
-password, against the server address `https://<library>/anki/`. In Anki: *Preferences, Syncing,
-Self-hosted sync server*. In AnkiDroid: *Settings, Sync, Custom sync server*. Calibre-Web answers
-that sign-in itself, by the same rules as its own sign-in page (LDAP included, never Guest), and
-hands the client the key Anki's server expects. The server never sees the password: it knows each
-user only by a random secret the library made for them. Changing the library password signs every
-device out of Anki sync, and so does deleting the user.
-
-Each user's page, **Profile, Anki sync and backups**, offers:
-
-- **Sign out every device.** The collection on the library is kept; devices sign in again.
-- **Connect AnkiWeb.** The AnkiWeb password is sent to AnkiWeb once for a sign-in key, and is not
-  stored. The library then keeps a copy of the AnkiWeb collection up to date once a day, writes a
-  dated `.colpkg` (the last 14 are kept, downloadable from the page, openable with Anki's *File,
-  Import*), and does the same for the user's collection on the library itself. These copies only
-  ever download: nothing on AnkiWeb changes.
-- **Copy AnkiWeb collection here.** Replaces the user's collection on the library with the AnkiWeb
-  one (backing up what the library held first). Point each device at the library afterwards; Anki
-  asks once whether to download, and the answer is to download from the server.
-
-The server is a child process of Calibre-Web, started once someone has signed in and restarted when
-the set of signed-in users changes. It listens on `127.0.0.1:27701` (`ANKI_SYNC_HOST`,
-`ANKI_SYNC_PORT`). Requests to `/anki/` are passed through by Calibre-Web itself, which is enough
-for everyday syncing. For large collections you may route `/anki/` straight to the sync server in
-your web server (and allow large request bodies there), but keep `/anki/sync/hostKey` going to
-Calibre-Web: that is the sign-in, and the sync server cannot check a library password. On Python
-older than 3.14 the sign-in needs the `zstandard` package (part of the `anki` extra). Its data lives
-in `anki/` beside `app.db`.
-
-Test status: run against Anki 26.11's own server and client library. Anki's Python client and a
-Rust client built on Anki's sync code both sign in with a library password and get the same key, a
-wrong password is refused with Anki's usual message, full and media syncs pass through, and after a
-password change the old key is refused and the new password signs in. Backups from AnkiWeb and from
-the library are written and re-synced, the copy to the library is downloaded whole by a fresh
-device (cards and media), and a download-only copy of a real AnkiWeb account (including AnkiWeb's
-move to another sync host) completes without changing it.
-
-## Your library from anywhere, without exposing it
-
-A library you host yourself is private by default, which also means it is unreachable once you
-leave the house. You do not have to put it on the public internet to fix that. A mesh VPN such as
-[Tailscale](https://tailscale.com) gives your own devices (phone, laptop, tablet,
-e-reader) a private network that follows them. Your library keeps no public address; only devices
-you have signed in can reach it. Tailscale has a free personal tier at the time of writing; check
-its current terms.
-
-Two ways to set it up, both done outside Calibre-Web NG, which has no Tailscale code of its own:
-
-- **Put Tailscale on the server (or on the machine in front of it).** Reach it from anywhere by its
-  tailnet name. `tailscale serve` can give that name HTTPS with a publicly trusted certificate,
-  which matters below.
-- **Put Tailscale on one machine at home and let it advertise your home network** (a subnet
-  router). Your devices reach the library by its normal home address from anywhere. On a device
-  that is itself on that home network, turn off route acceptance (`--accept-routes=false`) or it can
-  pull its own home traffic into the tunnel.
-
-Two requirements to know about:
-
-- **HTTPS with a real certificate.** The Ink Away provider only talks HTTPS and verifies the
-  certificate against the reader's built-in certificate authorities, so a private certificate
-  authority or plain HTTP will not work. A `tailscale serve` name or a certificate for your own
-  domain does.
-- **Use of an HTTP proxy breaks Ink Away sync.** If KOReader has an HTTP proxy configured, the
-  provider refuses to run. That rules out Tailscale's userspace/proxy mode on a reader; it needs the
-  normal network-interface mode.
-
-Phones and laptops are straightforward: install the Tailscale app and sign in. Always-on VPNs can
-cost battery, especially on Android, so many people turn it on only when away from home. An
-e-reader is harder: on a Kobo it should be off at home and stop when the Wi-Fi goes. The
-[Kobo agent skill](https://github.com/avikalpa/kobo-agent-skill) has tested instructions for that.
-
-## Scope and provenance
-
-- Forked from Calibre-Web commit `336f41824cf8b94f791254f68ca33683c0993f8e`.
-- Separate from [Calibre-Web NextGen](https://github.com/new-usemame/Calibre-Web-NextGen).
-- I maintain this for my own library. Issues and pull requests are welcome, but I may be slow, and
-  changes that belong upstream are better sent upstream.
-
-## Licence and credits
-
-Calibre-Web is the work of [janeczku](https://github.com/janeczku/calibre-web) and its
-[contributors](https://github.com/janeczku/calibre-web/graphs/contributors), and descends from
-[mutschler/calibreserver](https://github.com/mutschler/calibreserver). This fork keeps their
-copyright notices and the same **GPL-3.0** licence ([`LICENSE`](LICENSE)). The bundled fonts,
-[Instrument Sans](https://fonts.google.com/specimen/Instrument+Sans) and
-[Newsreader](https://fonts.google.com/specimen/Newsreader), are under the **SIL Open Font License
-1.1**; their notices sit beside the font files and must travel with them. The screenshot shows a
-demonstration library of Project Gutenberg books.
+Calibre-Web is the work of [janeczku](https://github.com/janeczku/calibre-web) and its [contributors](https://github.com/janeczku/calibre-web/graphs/contributors), and descends from [mutschler/calibreserver](https://github.com/mutschler/calibreserver); this fork keeps their copyright notices and the **GPL-3.0** licence ([`LICENSE`](LICENSE)). Bundled fonts, [Instrument Sans](https://fonts.google.com/specimen/Instrument+Sans) and [Newsreader](https://fonts.google.com/specimen/Newsreader), are under the **SIL Open Font License 1.1**; their notices sit beside the font files and must travel with them. The screenshot shows a demonstration library of Project Gutenberg books.
